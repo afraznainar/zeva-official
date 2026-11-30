@@ -705,6 +705,22 @@ and answers with the till's own bill number.
   open is refused before anything is debited; a till that cannot be asked
   (bridge down, Afrobilling closed) does not block the desk — the screen says
   `bill not checked` and the cap falls back to the wallet balance.
+- **The till itself redeems** (30 Nov 2026). The manual "type it as a discount"
+  step is gone for the counter that runs AfroBilling: at checkout staff type the
+  guest's mobile number, the till shows the member and their live balance, and
+  the amount is taken off the bill as a **WALLET tender** while the bill is
+  settled — GST and revenue stay exactly as billed, because this is the guest's
+  own money, not a discount. Three machine routes back it, authenticated by
+  `Authorization: Bearer <POS_WALLET_KEY>` instead of a staff cookie:
+  `GET /api/pos/wallet?phone=`, `POST /api/pos/wallet/redeem {phone, amount,
+  bill_no, due}` and `POST /api/pos/wallet/unredeem {bill_no}`. They reuse the
+  same once-per-bill-number redemption (`counter_redeem` / `counter_refund`), so
+  a retried checkout cannot charge the wallet twice, and the till sends the
+  bill's due amount with the request, so no bridge call is needed. The pin
+  routes above stay for a counter tablet that bills by hand.
+  **Setup**: `POS_WALLET_KEY` is a Worker secret on this site (Sites → Secrets)
+  and must hold the same value as `ZEVA_WALLET_KEY` in AfroBilling's
+  `apps/backend/.env`. With no key set, every `/api/pos/*` route answers 401.
 - **Setup, on the counter computer.** The staff API key goes in
   `deploy/.afrobilling-key` (one line, gitignored; `start-print.cmd` warns when
   it is missing). `AFROBILLING_KEY` in the environment beats the file, and

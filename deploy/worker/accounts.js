@@ -2335,7 +2335,13 @@ export async function adminWalletLookup(env, url) {
 // Takes Zeva Money off one Afrobilling bill. The amount is the customer's own
 // money, so it is capped by the live balance, by what the bill still owes (when
 // the till answered) and by WALLET_ENTRY_MAX — never by the figure typed.
-export async function adminWalletRedeem(env, body) {
+//
+// opts.due        what the caller knows the bill still owes. The till sends it
+//                 with the request, so a POS redemption needs no bridge call.
+// opts.surface    "pos" when the till asked, which changes the wording: the
+//                 money is already recorded there, nothing is left to type in.
+export async function adminWalletRedeem(env, body, opts) {
+  const options = opts || {};
   const db = await database(env);
   if (!db) return json(503, { error: "accounts are not configured" });
   const number = billNo(body && body.bill_no);
@@ -2378,7 +2384,12 @@ export async function adminWalletRedeem(env, body) {
     });
   }
 
-  const bill = await counterBillLookup(env, number);
+  const trustedDue =
+    typeof options.due === "number" && Number.isFinite(options.due)
+      ? Math.max(0, Math.round(options.due * 100) / 100)
+      : null;
+  const bill =
+    trustedDue == null ? await counterBillLookup(env, number) : { checked: true, found: true, due: trustedDue };
   if (bill.checked && !bill.found) {
     return json(404, {
       error: "Afrobilling has no open bill " + number + ". Check the bill number, and that the bill is still open."
@@ -2430,8 +2441,10 @@ export async function adminWalletRedeem(env, body) {
     bill: bill,
     member: { name: String(user.name || "Member"), phone: String(user.phone || "") },
     message:
-      "Took " + rupees(amount) + " off bill " + number + ". Put " + rupees(amount) +
-      " as the discount on that bill in Afrobilling."
+      options.surface === "pos"
+        ? "Recorded " + rupees(amount) + " of Zeva Money against bill " + number + "."
+        : "Took " + rupees(amount) + " off bill " + number + ". Put " + rupees(amount) +
+          " as the discount on that bill in Afrobilling."
   });
 }
 
@@ -3690,6 +3703,63 @@ export async function adminGoldSet(env, body) {
    Router
    ------------------------------------------------------------ */
 
+/* ------------------------------------------------------------
+   The till redeeming Zeva Money (AfroBilling)
+   ------------------------------------------------------------
+   Staff at the counter type the guest's number on the bill screen, and the
+   money comes off that bill as it is being settled. The till is not a browser
+   and holds no staff cookie, so these three routes are machine to machine:
+   POS_WALLET_KEY must match the key configured in Afrobilling's environment,
+   and without it every one of them answers 401.
+
+     GET  /api/pos/wallet?phone=            who is it, what is on the wallet
+     POST /api/pos/wallet/redeem            { phone, amount, bill_no, due }
+     POST /api/pos/wallet/unredeem          { bill_no } — the bill was voided */
+
+function posWalletKey(env) {
+  return String(env.POS_WALLET_KEY || "").trim();
+}
+
+// Compared in constant time so a wrong key cannot be learned byte by byte.
+function sameSecret(given, wanted) {
+  const left = String(given || "");
+  const right = String(wanted || "");
+  if (!left || left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i++) diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return diff === 0;
+}
+
+function posAuthorized(request, env) {
+  const key = posWalletKey(env);
+  if (!key) return false;
+  const header = String(request.headers.get("authorization") || "");
+  return sameSecret(header.replace(/^Bearer\s+/i, "").trim(), key);
+}
+
+async function posWalletLookup(env, url) {
+  const db = await database(env);
+  if (!db) return json(503, { error: "accounts are not configured" });
+  const user = await findMemberByPhone(env, db, url.searchParams.get("phone"));
+  if (!user) return json(404, { error: "No Zeva Money member with that number." });
+  return json(200, {
+    ok: true,
+    member: {
+      id: user.id,
+      name: String(user.name || "Member"),
+      phone: String(user.phone || ""),
+      balance: await walletBalance(env, user.id)
+    }
+  });
+}
+
+async function posWalletRedeem(env, body) {
+  return adminWalletRedeem(env, body, {
+    due: Number(body && body.due),
+    surface: "pos"
+  });
+}
+
 export async function handleAccounts(request, env, url) {
   const path = url.pathname;
 
@@ -3716,6 +3786,22 @@ export async function handleAccounts(request, env, url) {
   // announceBridge). It is not a browser route: the print token is the auth.
   if (path === "/api/bridge/announce" && request.method === "POST") {
     return announceBridge(env, request);
+  }
+
+  if (path === "/api/pos/wallet") {
+    if (!posAuthorized(request, env)) return json(401, { error: "bad till key" });
+    if (request.method !== "GET") return json(405, { error: "use GET" });
+    return posWalletLookup(env, url);
+  }
+
+  if (path === "/api/pos/wallet/redeem" && request.method === "POST") {
+    if (!posAuthorized(request, env)) return json(401, { error: "bad till key" });
+    return posWalletRedeem(env, await readJson(request));
+  }
+
+  if (path === "/api/pos/wallet/unredeem" && request.method === "POST") {
+    if (!posAuthorized(request, env)) return json(401, { error: "bad till key" });
+    return adminWalletUnredeem(env, await readJson(request));
   }
 
   if (path === "/api/me") {
