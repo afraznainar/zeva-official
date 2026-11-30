@@ -43,7 +43,7 @@
 <meta name="theme-color" content="#0e0a08">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Zeva 1.2.78">
+<meta name="apple-mobile-web-app-title" content="Zeva 1.2.79">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/img/icon-192.png">
 <link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png">
@@ -465,9 +465,9 @@
   .pc-nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* The code the counter types to stamp a visit, beside the name on the card. */
   .pc-code {
-    flex: none; font-size: 10px; font-weight: 700; letter-spacing: .09em;
+    flex: none; font-size: 9px; font-weight: 700; letter-spacing: .05em;
     text-transform: uppercase; white-space: nowrap;
-    padding: 3px 7px; border-radius: 5px;
+    padding: 3px 6px; border-radius: 5px;
     border: 1px solid rgba(223, 174, 116, .38); color: var(--brass-2);
     background: rgba(192, 133, 54, .12); font-variant-numeric: tabular-nums;
   }
@@ -1854,7 +1854,7 @@
           '<div class="pc-av">' + (u.picture ? '<img src="' + esc(u.picture) + '" alt="" referrerpolicy="no-referrer">' : esc((u.name || 'Z').slice(0, 1).toUpperCase())) + '</div>' +
           '<div class="pc-id">' +
             '<div class="pc-name"><span class="pc-nm">' + esc(u.name || 'Zeva guest') + '</span>' +
-              (memberCode ? '<span class="pc-code" title="Your member code">Code ' + esc(memberCode) + '</span>' : '') + '</div>' +
+              (memberCode ? '<span class="pc-code" title="Your member code">Member code ' + esc(memberCode) + '</span>' : '') + '</div>' +
             '<div class="pc-line" data-act="editprofile">' + (u.address ? esc(u.address) : '<b>Add your delivery address</b> \u2014 one tap at checkout') + '</div>' +
           '</div>' +
         '</div>' +

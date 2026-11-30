@@ -426,7 +426,7 @@
         '<div class="who">' +
           '<div class="mono" aria-hidden="true">' + esc(initial) + '</div>' +
           '<div><div class="nm">' + esc(name) +
-            (code ? '<span class="mcode" title="Your member code">Code ' + esc(code) + '</span>' : '') + '</div>' +
+            (code ? '<span class="mcode" title="Your member code">Member code ' + esc(code) + '</span>' : '') + '</div>' +
             '<div class="ph">' + (user.phone ? 'WhatsApp <a href="tel:+91' + esc(user.phone) + '">+' + esc(user.phone) + '</a>' : esc(user.email || 'No number on file')) +
             (user.created_at ? ' \u00b7 with us since ' + esc(when(user.created_at)) : '') + '</div>' +
           '</div>' +
