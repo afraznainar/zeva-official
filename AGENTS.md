@@ -729,6 +729,43 @@ cloudflared's own output and POSTs it to `/api/bridge/announce`.
   the window. Closing that window stops printing until the hidden one is
   started again.
 
+### The permanent tunnel (`print.zevamandiandgrills.in`)
+
+The quick tunnel above works but its address is random, so it is being replaced
+by a **named** Cloudflare tunnel with one fixed hostname.
+
+- `deploy/cloudflared.yml` (written by `scripts/setup-named-tunnel.mjs`) makes
+  `print-agent.js` run `cloudflared tunnel --config … run` instead of creating a
+  quick tunnel; the agent reads the first `hostname:` line, so it needs no other
+  change, and the announce to `/api/bridge/announce` still happens once per start.
+  With no `cloudflared.yml` the agent keeps using a quick tunnel.
+- The script needs `~/.cloudflared/cert.pem` from `cloudflared tunnel login`,
+  creates the tunnel `zeva-print`, writes the ingress (hostname → 
+  `http://localhost:8080`, everything else 404) and runs
+  `cloudflared tunnel route dns`. It never writes or prints a credential:
+  cloudflared keeps those in `~/.cloudflared/<uuid>.json`.
+- **A named tunnel hostname only works inside Cloudflare**, so
+  `zevamandiandgrills.in` has to be a zone there. Its DNS is still at Hostinger
+  (`ns1/ns2.dns-parking.com`) and the whole zone is five records — the inventory
+  to recreate in Cloudflare before switching nameservers:
+
+  | type | name | value |
+  | --- | --- | --- |
+  | CNAME | `www` | `cc7ff30827dadf9175673080690ac80e1afdb7171afe2cc3.customers.freebuff.page` (DNS-only) |
+  | TXT | `_freebuff.www` | `freebuff-verify=cc7ff30827dadf9175673080690ac80e1afdb7171afe2cc3` |
+  | A | `@` | `217.21.85.253` (the Hostinger 301 vhost that forwards to `www`) |
+  | A | `ftp` | `217.21.85.253` |
+  | TXT | `@` | `google-site-verification=LVn9ivu-ZccuKwqWGuA5uFGzx8Z_XMCRGKCcjvaUtoM` |
+
+  Keep `www` and the apex **DNS-only** (grey cloud): the platform validates the
+  Host header and the apex is a plain 301, so proxying adds a variable for
+  nothing. The switch itself is `PUT /api/domains/v1/portfolio/<domain>/nameservers
+  {"ns1":…, "ns2":…}` on the Hostinger API (token in `deploy/hostinger.secret`),
+  and the old NS at `dns-parking.com` stay valid for a while, so reverting is the
+  same call with the old pair.
+- After the switch, `PRINT_BRIDGE_URL` in Sites → Secrets becomes the fixed
+  `https://print.zevamandiandgrills.in/print`, which no longer changes.
+
 ## Members page
 
 `deploy/dist/members.html` is **`/members`** — the members list on a page of its

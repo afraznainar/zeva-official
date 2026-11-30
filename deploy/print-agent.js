@@ -45,6 +45,11 @@ const STOP_FILE = path.join(HERE, ".print-agent.stop");
 const SITE = String(process.env.ZEVA_SITE || "https://www.zevamandiandgrills.in").replace(/\/+$/, "");
 const PORT = Number(process.env.BRIDGE_PORT || 8080);
 const CLOUDFLARED = process.env.CLOUDFLARED || "C:\\Program Files (x86)\\cloudflared\\cloudflared.exe";
+// A named tunnel (deploy/cloudflared.yml) has one permanent hostname, so there
+// is nothing to read out of cloudflared's output and nothing to re-paste. A
+// quick tunnel is still supported: with no file here the agent keeps using one
+// and announcing its random address.
+const NAMED_CONFIG = path.join(HERE, "cloudflared.yml");
 const KITCHEN = process.env.PRINT_KITCHEN_PRINTER || "KOT";
 const RESTART_MS = 5000;
 const ANNOUNCE_RETRY_MS = 15000;
@@ -146,8 +151,27 @@ async function announce(url, attempt) {
   }
 }
 
+// The hostname a named tunnel serves, from PRINT_PUBLIC_HOST or the config's
+// first `hostname:` line. Empty means "no named tunnel configured".
+function namedHost() {
+  const fromEnv = String(process.env.PRINT_PUBLIC_HOST || "").trim();
+  if (fromEnv) return fromEnv.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+  try {
+    const text = fs.readFileSync(NAMED_CONFIG, "utf8");
+    const found = text.match(/^\s*-?\s*hostname:\s*([^\s#]+)/m);
+    return found ? found[1] : "";
+  } catch (error) {
+    return "";
+  }
+}
+
 function startTunnel() {
   if (stopped) return;
+  const host = namedHost();
+  if (host) {
+    startNamedTunnel(host);
+    return;
+  }
   log("starting the tunnel to http://localhost:" + PORT);
   tunnel = spawn(CLOUDFLARED, ["tunnel", "--url", "http://localhost:" + PORT, "--no-autoupdate"], {
     cwd: HERE,
@@ -179,6 +203,38 @@ function startTunnel() {
     tunnelUrl = "";
     setTimeout(startTunnel, RESTART_MS);
   });
+}
+
+/* A named tunnel: one permanent hostname (deploy/cloudflared.yml), so nothing
+   has to be read out or re-pasted. The address is announced once per start
+   anyway, which repairs a fresh database without anybody noticing. */
+function startNamedTunnel(host) {
+  log("starting the named tunnel for https://" + host);
+  tunnel = spawn(CLOUDFLARED, ["tunnel", "--config", NAMED_CONFIG, "--no-autoupdate", "run"], {
+    cwd: HERE,
+    env: process.env,
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true
+  });
+  function note(chunk) {
+    const text = String(chunk).trim();
+    if (!text) return;
+    if (/error|failed|Registered tunnel connection|Connection .* registered/i.test(text)) {
+      log("tunnel: " + text.slice(0, 300));
+    }
+  }
+  tunnel.stdout.on("data", note);
+  tunnel.stderr.on("data", note);
+  tunnel.on("error", function (error) {
+    log("cloudflared could not start (" + error.message + "); is it installed at " + CLOUDFLARED + "?");
+  });
+  tunnel.on("exit", function (code, signal) {
+    if (stopped) return;
+    log("the tunnel stopped (" + (signal || code) + "); restarting in " + RESTART_MS / 1000 + "s");
+    tunnel = null;
+    setTimeout(startTunnel, RESTART_MS);
+  });
+  announce("https://" + host);
 }
 
 function shutdown() {
