@@ -1,5 +1,54 @@
+# Zeva Mandi & Grills, Mangaluru — every public page is crawlable.
+# Machine-readable facts for assistants: https://www.zevamandiandgrills.in/llms.txt
+
 User-agent: *
 Allow: /
 Content-Signal: search=yes, ai-train=yes
+
+# AI search and answer engines, named so none of them falls back to a guess.
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Perplexity-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Claude-User
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: DuckAssistBot
+Allow: /
+
+User-agent: MistralAI-User
+Allow: /
+
+User-agent: CCBot
+Allow: /
 
 Sitemap: https://www.zevamandiandgrills.in/sitemap.xml
