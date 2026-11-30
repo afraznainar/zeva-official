@@ -72,7 +72,17 @@
     background: rgba(188, 120, 53, .12);
     font-family: var(--display); font-size: 25px; color: var(--brass-lit);
   }
-  .who .nm { font-family: var(--display); font-size: 25px; line-height: 1.2; }
+  .who .nm { font-family: var(--display); font-size: 25px; line-height: 1.2; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+  /* The counter's short code for this member, kept beside the name because
+     that is the thing they read out at the till. */
+  .who .mcode {
+    font-family: var(--body); font-size: 11px; font-weight: 600;
+    letter-spacing: .1em; text-transform: uppercase; white-space: nowrap;
+    padding: 4px 9px; border-radius: 6px;
+    border: 1px solid rgba(188, 120, 53, .45);
+    background: rgba(188, 120, 53, .12); color: var(--brass-lit);
+    font-variant-numeric: tabular-nums;
+  }
   .who .ph { font-size: 13.5px; color: var(--faint); margin-top: 2px; }
   .who .ph a { color: var(--dim); text-decoration: none; }
 
@@ -406,6 +416,7 @@
     var orders = d.orders || [];
     var initial = (firstName(user) || user.phone || 'Z').charAt(0).toUpperCase();
     var name = user.name || (user.phone ? '+' + user.phone : 'Zeva member');
+    var code = String(d.member_code || '').toUpperCase();
 
     $('acct-h').textContent = firstName(user) ? 'Hello, ' + firstName(user) : 'Your account at Zeva';
     $('acct-sub').textContent = 'Signed in with ' + (user.phone ? '+' + user.phone : 'your Zeva account') + '.';
@@ -414,7 +425,8 @@
       '<div class="ledger">' +
         '<div class="who">' +
           '<div class="mono" aria-hidden="true">' + esc(initial) + '</div>' +
-          '<div><div class="nm">' + esc(name) + '</div>' +
+          '<div><div class="nm">' + esc(name) +
+            (code ? '<span class="mcode" title="Your member code">Code ' + esc(code) + '</span>' : '') + '</div>' +
             '<div class="ph">' + (user.phone ? 'WhatsApp <a href="tel:+91' + esc(user.phone) + '">+' + esc(user.phone) + '</a>' : esc(user.email || 'No number on file')) +
             (user.created_at ? ' \u00b7 with us since ' + esc(when(user.created_at)) : '') + '</div>' +
           '</div>' +

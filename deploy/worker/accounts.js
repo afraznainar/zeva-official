@@ -3010,14 +3010,23 @@ export async function profilePayload(request, env) {
   const user = await currentUser(request, env);
   const gold = await goldStatus(env, user && user.id);
   const achievements = await achievementState(env, user && user.id, gold);
-  const entries = user
-    ? (await (await database(env))
+  const db = user ? await database(env) : null;
+  const entries = db
+    ? (await db
         .prepare("SELECT id, amount, kind, order_id, note, created_at FROM wallet WHERE user_id = ? ORDER BY created_at DESC LIMIT 30")
         .bind(user.id)
         .all()).results || []
     : [];
+  // The counter's short code for this member, so the profile can show it beside
+  // the name. A member has one code and it identifies them for good: used_at
+  // only records that its free visit stamp has been taken, so the profile keeps
+  // showing it — the counter can still look the member up by it.
+  const memberCode = db
+    ? await db.prepare("SELECT code FROM member_codes WHERE user_id = ? LIMIT 1").bind(user.id).first()
+    : null;
   return {
     user: publicUser(user),
+    member_code: String((memberCode && memberCode.code) || "").toUpperCase(),
     signed_in: Boolean(user),
     google: googleReady(env),
     whatsapp: whatsappReady(env),
@@ -3898,7 +3907,7 @@ export async function handleAccounts(request, env, url) {
   }
 
   if (path === "/api/me") {
-    if (!env.DB) return json(200, { user: null, signed_in: false, google: googleReady(env), whatsapp: whatsappReady(env), upi: onlineUpi(env), upi_mode: upiMode(env), gold: { status: "none" }, gold_plan: GOLD, wallet: { balance: 0, entries: [] }, orders: [] });
+    if (!env.DB) return json(200, { user: null, member_code: "", signed_in: false, google: googleReady(env), whatsapp: whatsappReady(env), upi: onlineUpi(env), upi_mode: upiMode(env), gold: { status: "none" }, gold_plan: GOLD, wallet: { balance: 0, entries: [] }, orders: [] });
     return json(200, await profilePayload(request, env));
   }
 

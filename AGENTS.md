@@ -585,6 +585,11 @@ ten stamps pressed into it, and the prize wheel beside it.
   (`POST /api/admin/consume-code`) and burns that code. Codes minted before
   26 Nov 2026 were `Z` + five letters/digits — they are stored as they were and
   still match, so members who signed up earlier keep working.
+  **The member can see it too.** `/api/me` carries the code as `member_code`,
+  and `/profile` and the app's profile card print it as a small **Code 4821**
+  chip beside the customer's name, so it can be read out at the till. The chip
+  stays after the code has stamped its visit: the number still identifies the
+  member to the till's wallet lookup, it just cannot stamp a second time.
   A walk-in who never booked online can still be stamped: `/admin` has an
   **Add a stamp** box that looks the member up by WhatsApp number
   (`POST /api/admin/visit {phone}` or `{user_id}`), records one walk-in visit

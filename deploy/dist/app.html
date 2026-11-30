@@ -43,7 +43,7 @@
 <meta name="theme-color" content="#0e0a08">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Zeva 1.2.77">
+<meta name="apple-mobile-web-app-title" content="Zeva 1.2.78">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/img/icon-192.png">
 <link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png">
@@ -461,7 +461,16 @@
   }
   .pc-av img { width: 100%; height: 100%; object-fit: cover; }
   .pc-id { min-width: 0; flex: 1; }
-  .pc-name { font-size: 16px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pc-name { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; letter-spacing: .01em; }
+  .pc-nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The code the counter types to stamp a visit, beside the name on the card. */
+  .pc-code {
+    flex: none; font-size: 10px; font-weight: 700; letter-spacing: .09em;
+    text-transform: uppercase; white-space: nowrap;
+    padding: 3px 7px; border-radius: 5px;
+    border: 1px solid rgba(223, 174, 116, .38); color: var(--brass-2);
+    background: rgba(192, 133, 54, .12); font-variant-numeric: tabular-nums;
+  }
   .pc-line { font-size: 11.5px; color: var(--text-3); line-height: 1.45; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .pc-line b { color: var(--text-2); font-weight: 500; }
   .pc-mark { position: absolute; top: 9px; right: 12px; width: 30px; height: 30px; opacity: .95; }
@@ -1817,6 +1826,7 @@
     var gold = ACCT.gold || { status: 'none' };
     var ach = ACCT.achievements || { cards: [], orders_done: 0, tier: null, member: false, next: null };
     var money = Number((ACCT.wallet && ACCT.wallet.balance) || 0);
+    var memberCode = String(ACCT.member_code || '').toUpperCase();
     var live = (ACCT.orders || []).filter(function (o) { return o.status !== 'done' && o.status !== 'cancelled'; });
     var past = (ACCT.orders || []).filter(function (o) { return o.status === 'done' || o.status === 'cancelled'; });
     // The membership card lives on its own page, where the visit stamps and
@@ -1843,7 +1853,8 @@
         '<div class="pc-top">' +
           '<div class="pc-av">' + (u.picture ? '<img src="' + esc(u.picture) + '" alt="" referrerpolicy="no-referrer">' : esc((u.name || 'Z').slice(0, 1).toUpperCase())) + '</div>' +
           '<div class="pc-id">' +
-            '<div class="pc-name">' + esc(u.name || 'Zeva guest') + '</div>' +
+            '<div class="pc-name"><span class="pc-nm">' + esc(u.name || 'Zeva guest') + '</span>' +
+              (memberCode ? '<span class="pc-code" title="Your member code">Code ' + esc(memberCode) + '</span>' : '') + '</div>' +
             '<div class="pc-line" data-act="editprofile">' + (u.address ? esc(u.address) : '<b>Add your delivery address</b> \u2014 one tap at checkout') + '</div>' +
           '</div>' +
         '</div>' +
