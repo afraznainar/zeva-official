@@ -683,7 +683,13 @@
   });
 
   /* ---------------- data ---------------- */
+  var loading = false;
   function load(refreshStatsOnly) {
+    // The 8-second poll also runs on focus and after every action, so two
+    // answers can be in flight together and both carry the same order. One at
+    // a time keeps one card per order.
+    if (loading) return Promise.resolve();
+    loading = true;
     var url = '/api/admin/orders' + (firstLoad ? '' : '?after=' + newest);
     return fetch(url, { headers: { accept: 'application/json' }, cache: 'no-store' })
       .then(function (r) {
@@ -700,13 +706,25 @@
           newest = Math.max.apply(null, orders.map(function (o) { return o.created_at; }).concat([0]));
           firstLoad = false;
         } else if (incoming.length) {
-          // incremental rows arrive oldest first, so the newest belongs on top
-          var fresh = incoming.filter(function (o) { return o.created_at > newest; });
-          orders = incoming.slice().reverse().concat(orders);
-          if (orders.length > 60) orders.length = 60;
-          if (fresh.length) {
-            newest = Math.max.apply(null, fresh.map(function (o) { return o.created_at; }));
-            alertFor(fresh);
+          // One order is one card. A row already on screen is dropped rather
+          // than appended again, which is what made one order look like two
+          // whenever the feed repeated it (two polls, a focus refresh, or an
+          // accept that reloaded the list while a poll was still answering).
+          var known = {};
+          orders.forEach(function (o) { known[o.id] = true; });
+          var added = [];
+          incoming.forEach(function (o) {
+            if (known[o.id]) return;
+            known[o.id] = true;
+            added.push(o);
+          });
+          if (added.length) {
+            // incremental rows arrive oldest first, so the newest belongs on top
+            var fresh = added.filter(function (o) { return o.created_at > newest; });
+            orders = added.reverse().concat(orders);
+            if (orders.length > 60) orders.length = 60;
+            newest = Math.max.apply(null, orders.map(function (o) { return o.created_at; }).concat([newest]));
+            if (fresh.length) alertFor(fresh);
           }
         }
         if (d.stats && d.stats.newest) newest = Math.max(newest, d.stats.newest);
@@ -716,7 +734,8 @@
         loadMembers();
         loadTabTitle();
       })
-      .catch(function () {});
+      .catch(function () {})
+      .finally(function () { loading = false; });
   }
 
   var flashIds = {};
