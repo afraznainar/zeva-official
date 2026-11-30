@@ -8,24 +8,9 @@
    ============================================================ */
 
 import { handleAccounts, resolvePrintBridge } from "./accounts.js";
+import { handleAgent, withHomeDiscovery } from "./agent.js";
 
 const SITE = "https://www.zevamandiandgrills.in";
-
-// The machine-readable card AI agents look for. It is a route rather than a
-// file in dist/ because .well-known is a hidden folder and the platform refuses
-// to upload hidden paths — as a static asset it blocked every deploy.
-const MCP_CARD = {
-  name: "Zeva Mandi & Grills",
-  version: "1.0.0",
-  description: "Machine-readable discovery for menu, location, hours and reservations.",
-  homepage: "https://www.zevamandiandgrills.in/",
-  capabilities: ["site_facts", "menu", "location", "reservations"],
-  tools: [
-    { name: "get_site_facts", description: "Read official restaurant facts and contact details from llms.txt." },
-    { name: "get_menu", description: "Read the official menu page." },
-    { name: "get_location_and_hours", description: "Read the official location and opening hours." }
-  ]
-};
 
 const KNOWLEDGE = `
 RESTAURANT
@@ -251,18 +236,6 @@ export default {
       return json(200, { ok: true, queued: true, printer: "BILL" });
     }
 
-    // GET /.well-known/mcp/server-card.json -> what an AI agent fetches to find
-    // the menu, hours and booking links without scraping the pages.
-    if (url.pathname === "/.well-known/mcp/server-card.json") {
-      return new Response(JSON.stringify(MCP_CARD, null, 2), {
-        status: 200,
-        headers: {
-          "content-type": "application/json; charset=utf-8",
-          "cache-control": "public, max-age=3600"
-        }
-      });
-    }
-
     // GET /apk -> the installable Android build shipped with this deploy, so a
     // customer can open one short link on the phone. scripts/stage-apk.mjs puts
     // the current build at dist/zeva.apk; a deploy without one answers 404.
@@ -285,7 +258,15 @@ export default {
       });
     }
 
-    return withAssetCaching(url, await env.ASSETS.fetch(request));
+    // Agent-facing routes (worker/agent.js): Markdown for "/" and /index.md,
+    // the MCP Server Card, and the read-only MCP endpoint at /mcp. They are
+    // routes rather than files because .well-known is a hidden folder and the
+    // platform refuses to upload hidden paths — as a static asset it blocked
+    // every deploy.
+    const agent = await handleAgent(request, env, url);
+    if (agent) return agent;
+
+    return withHomeDiscovery(url, withAssetCaching(url, await env.ASSETS.fetch(request)));
   }
 };
 

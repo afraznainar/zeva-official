@@ -968,3 +968,40 @@ particle canvas, which this page does not load.
 `Zeva-Menu.xlsx` is generated from `deploy/dist/menu.html` by
 `node .tools/make-menu-xlsx.js`. Regenerate and commit it after any menu or
 price change.
+
+## Agent access (Markdown, WebMCP, MCP)
+
+The site is meant to be readable and callable by AI agents, not just people.
+`deploy/worker/agent.js` is the whole agent layer, imported by `worker/index.js`
+and listed in `deploy/sites.manifest.json`; it keeps every fact in one place by
+reading `dist/llms.txt` and `dist/index.md` at request time.
+
+- **Markdown.** `deploy/dist/index.md` is the homepage in Markdown. `GET /`
+  answers it when the request carries `Accept: text/markdown` (with
+  `Vary: Accept`), and `/index.md` serves it directly. Edit both files when the
+  homepage copy changes — the Markdown is not generated.
+- **Link header.** The homepage HTML response carries an RFC 8288 `Link` header
+  naming `/index.md` and `/llms.txt` as alternates. Other paths get none.
+- **MCP Server Card** (SEP-2127) at `/.well-known/mcp/server-card.json`:
+  `name` is reverse-DNS (`in.zevamandiandgrills/restaurant`), plus `version`,
+  `description` (≤100 characters) and one `remotes` entry pointing at `/mcp`.
+  It stays a Worker route — `.well-known` is a hidden folder the uploader
+  refuses. A card must not list tools; `_meta` carries the capability hint.
+- **`/mcp`** is a small read-only streamable-http JSON-RPC endpoint
+  (`initialize`, `ping`, `tools/list`, `tools/call`, notifications → 202) with
+  two tools reading `llms.txt`: `get_site_facts` and `search_site_facts`. It has
+  no session state, no writes and no cost; anything that would book or order
+  stays an action the guest takes on the site, so the server's answer includes
+  those links rather than performing them.
+- **WebMCP** on the homepage only: the module script near the end of
+  `index.html` registers `get_zeva_facts` (reads `/llms.txt`) and
+  `check_table_availability` (reads `/api/reservations/slots`) when the browser
+  exposes `document.modelContext` or `navigator.modelContext`, and does nothing
+  otherwise. Both are `readOnlyHint: true`.
+- **Contact and terms** are real pages, not stub links: `deploy/dist/contact.html`
+  (`/contact`) and `deploy/dist/terms.html` (`/terms`). Both are built from
+  `faq.html`'s shell, so they share its nav, footer and scripts; both are in
+  `sitemap.xml`, `llms.txt` and the footer "The restaurant" list of every page
+  that has that footer. `contact.html` carries `ContactPage` structured data and
+  `terms.html` a plain `WebPage` — do not copy `faq.html`'s `FAQPage` block onto
+  another page.

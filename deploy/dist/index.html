@@ -11,6 +11,8 @@
 <meta name="description" content="Best mandi in Mangalore — Zeva Mandi &amp; Grills, Bolar. Chicken, mutton, prawn &amp; fish mandi, charcoal grills, halal, delivery daily 12–11.">
 <meta name="keywords" content="best mandi restaurant in Mangalore, mandi restaurant in Mangalore, mandi restaurant near me, chicken mandi Mangalore, mutton mandi Mangalore, alfaham mandi Mangalore, grilled chicken mandi Mangalore, mandi delivery Mangalore, Arabic restaurant Mangalore, Turkish restaurant Mangalore, charcoal grill restaurant Mangalore, halal restaurant Mangalore, family restaurant Mangalore, multi cuisine restaurant Mangalore, seafood restaurant Mangalore, restaurants in Bolar Mangaluru, mandi near Morgans Gate Mangalore, mandi menu with prices Mangalore, late night restaurant Mangalore, Zeva Mandi and Grills Mangalore">
 <link rel="canonical" href="https://www.zevamandiandgrills.in/">
+<link rel="alternate" type="text/markdown" href="/index.md" title="Markdown version of this page">
+<link rel="alternate" type="text/plain" href="/llms.txt" title="Machine-readable site facts">
 <meta name="theme-color" content="#813d20">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Zeva Mandi &amp; Grills | Mandi Restaurant in Mangalore">
@@ -897,7 +899,7 @@
       <div class="visit-card reveal" data-delay="2">
         <div class="ic" aria-hidden="true">📞</div>
         <h3>Contact</h3>
-        <p><a href="tel:+917022771888">070227 71888</a><br>Tables, takeaway &amp; questions</p>
+        <p><a href="tel:+917022771888">070227 71888</a><br>Tables, takeaway &amp; questions<br><a href="contact.html">Contact, WhatsApp &amp; email →</a></p>
       </div>
     </div>
   </div>
@@ -935,6 +937,8 @@
         <li><a href="visit.html">Visit</a></li>
         <li><a href="reserve.html">Reserve a table</a></li>
         <li><a href="faq.html">FAQ</a></li>
+        <li><a href="contact.html">Contact</a></li>
+        <li><a href="terms.html">Terms of service</a></li>
       </ul>
     </div>
     <div>
@@ -1284,6 +1288,57 @@
       resizeTimer = window.setTimeout(function () { measure(); render(); }, 150);
     });
   })();
+</script>
+<script type="module">
+/* WebMCP (W3C Web Machine Learning CG draft): tools an in-browser agent can
+   call instead of driving the page, bound to the same data the page's own
+   widgets read — the site's published facts and the live booking slots. */
+(function () {
+  var mc = document.modelContext || navigator.modelContext;
+  if (!mc || typeof mc.registerTool !== "function") return;
+  function text(t) { return { content: [{ type: "text", text: t }] }; }
+
+  try {
+    mc.registerTool({
+      name: "get_zeva_facts",
+      description: "Official facts about Zeva Mandi & Grills — address, phone, hours, delivery, Zeva Gold and menu prices — from the site's llms.txt.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      annotations: { readOnlyHint: true },
+      async execute() {
+        try {
+          var r = await fetch("/llms.txt");
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return text(await r.text());
+        } catch (e) {
+          return text("The restaurant facts could not be read. Call 070227 71888, open daily 12 PM - 11 PM.");
+        }
+      }
+    });
+
+    mc.registerTool({
+      name: "check_table_availability",
+      description: "Open table slots for one day at Zeva Mandi & Grills, Bolar, Mangaluru: arrival times and free seats per slot. Read-only; booking still happens on the reserve page.",
+      inputSchema: {
+        type: "object",
+        properties: { day: { type: "string", description: "Date as YYYY-MM-DD; leave out for today" } },
+        additionalProperties: false
+      },
+      annotations: { readOnlyHint: true },
+      async execute(input) {
+        var day = input && input.day ? String(input.day) : "";
+        try {
+          var r = await fetch("/api/reservations/slots" + (day ? "?day=" + encodeURIComponent(day) : ""));
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return text(JSON.stringify(await r.json()));
+        } catch (e) {
+          return { content: [{ type: "text", text: "Table availability could not be read right now. Call 070227 71888." }], isError: true };
+        }
+      }
+    });
+  } catch (e) {
+    /* an engine without WebMCP, or a rejected registration, must not break the page */
+  }
+})();
 </script>
 <script src="assistant.js" defer></script>
 <script src="assets/signup-popup.js" defer></script>
