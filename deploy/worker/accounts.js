@@ -2243,6 +2243,22 @@ async function findMemberByPhone(env, db, raw) {
   );
 }
 
+// A member the way the counter has them: by mobile number, or by the short
+// code the member reads out (four digits, or Z + five characters on older
+// rows). The code is the one entry typed at the counter, so the same lookup
+// works whichever of the two staff have in front of them.
+async function findMember(env, db, raw) {
+  const value = String(raw || "").trim();
+  if (!value) return null;
+  const byPhone = await findMemberByPhone(env, db, value);
+  if (byPhone) return byPhone;
+  const code = value.replace(/\s+/g, "").toUpperCase();
+  if (!/^[0-9A-Z]{3,8}$/.test(code)) return null;
+  const row = await db.prepare("SELECT user_id FROM member_codes WHERE code = ?").bind(code).first();
+  if (!row || !row.user_id) return null;
+  return (await db.prepare("SELECT * FROM users WHERE id = ?").bind(row.user_id).first()) || null;
+}
+
 // One bill on the till, asked through the bridge. `checked` says whether the
 // till actually answered: a bridge or till that is down must not stop staff
 // from taking a member's money off a bill they can see in front of them.
@@ -2354,9 +2370,9 @@ export async function adminWalletRedeem(env, body, opts) {
     return json(400, { error: "One redemption is capped at " + rupees(WALLET_ENTRY_MAX) + "." });
   }
 
-  const user = await findMemberByPhone(env, db, (body && body.phone) || "");
+  const user = await findMember(env, db, (body && body.phone) || "");
   if (!user) {
-    return json(404, { error: "No member with that number. They sign up with WhatsApp first." });
+    return json(404, { error: "No member with that number or code. They sign up with WhatsApp first." });
   }
 
   const known = await db
@@ -3740,8 +3756,8 @@ function posAuthorized(request, env) {
 async function posWalletLookup(env, url) {
   const db = await database(env);
   if (!db) return json(503, { error: "accounts are not configured" });
-  const user = await findMemberByPhone(env, db, url.searchParams.get("phone"));
-  if (!user) return json(404, { error: "No Zeva Money member with that number." });
+  const user = await findMember(env, db, url.searchParams.get("phone"));
+  if (!user) return json(404, { error: "No Zeva Money member with that number or code." });
   return json(200, {
     ok: true,
     member: {

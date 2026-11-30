@@ -707,10 +707,12 @@ and answers with the till's own bill number.
   `bill not checked` and the cap falls back to the wallet balance.
 - **The till itself redeems** (30 Nov 2026). The manual "type it as a discount"
   step is gone for the counter that runs AfroBilling: at checkout staff type the
-  guest's mobile number, the till shows the member and their live balance, and
-  the amount is taken off the bill as a **WALLET tender** while the bill is
-  settled — GST and revenue stay exactly as billed, because this is the guest's
-  own money, not a discount. Three machine routes back it, authenticated by
+  guest's member code **or** mobile number (`findMember` tries the number first,
+  then the short code in `member_codes`), the till shows the member and their
+  live balance, and the amount is taken off the bill as a **WALLET tender**
+  while the bill is settled — GST and revenue stay exactly as billed, because
+  this is the guest's own money, not a discount. Three machine routes back it,
+  authenticated by
   `Authorization: Bearer <POS_WALLET_KEY>` instead of a staff cookie:
   `GET /api/pos/wallet?phone=`, `POST /api/pos/wallet/redeem {phone, amount,
   bill_no, due}` and `POST /api/pos/wallet/unredeem {bill_no}`. They reuse the
