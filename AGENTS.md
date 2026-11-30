@@ -1005,3 +1005,36 @@ reading `dist/llms.txt` and `dist/index.md` at request time.
   that has that footer. `contact.html` carries `ContactPage` structured data and
   `terms.html` a plain `WebPage` — do not copy `faq.html`'s `FAQPage` block onto
   another page.
+
+## Generative engine optimization (GEO)
+
+Answer engines repeat whatever facts a page states, so the facts have to agree
+across the site and be readable as structured data. The rules:
+
+- **One restaurant entity.** Every page's `Restaurant` node carries
+  `@id": "https://www.zevamandiandgrills.in/#restaurant"` with the same `name`
+  ("Zeva Mandi & Grills" — the long keyword name lives in `description` and
+  `alternateName`), `telephone`, `address`, `priceRange` (₹30–1850),
+  `aggregateRating` (4.7 from 134 Google reviews), `sameAs` (Instagram, the
+  Google Maps listing, Trustpilot) and `hasMenu`. A page that ships a second,
+  thinner `Restaurant` node with a different price range fragments the entity;
+  the homepage used to do that, and an email that does not exist
+  (`hello@zevamandiandgrills.in`) sat in its `Organization` node. The real
+  address is `zevamandiandgrills@gmail.com`.
+- **Every page has a page-level node.** `WebPage` (or `AboutPage`,
+  `ContactPage`) with `url`, `name`, `description`, `inLanguage`,
+  `dateModified`, `isPartOf` the `#website` node and `about` the `#restaurant`
+  node. `dateModified` is the page's last commit date, not today's date.
+- **The review count is 134.** Six pages said 108 long after the count moved,
+  including a `FAQPage` answer and an About page counter — a wrong number an
+  assistant could quote. When the count changes, change every page at once and
+  `llms.txt` with them.
+- **Answers first, facts quotable.** Each page opens with a one-sentence answer
+  under the `h1` (address, hours, price, rating), keeps the FAQ pairs in
+  `<details>` so the text is in the DOM, and the canonical Q&A also lives in
+  `llms.txt` under "Direct answers (safe to quote)".
+- **Private pages stay out.** `/admin`, `/members` and `/profile` carry
+  `noindex, nofollow`; public pages carry
+  `index, follow, max-image-preview:large`.
+- `deploy/dist/robots.txt` names every major AI crawler with `Allow: /` and
+  `Content-Signal: search=yes, ai-train=yes`.

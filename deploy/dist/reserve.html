@@ -364,21 +364,52 @@
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "ReserveAction",
-  "name": "Reserve a table at Zeva Mandi & Grills",
-  "target": {
-    "@type": "EntryPoint",
-    "urlTemplate": "https://www.zevamandiandgrills.in/reserve",
-    "inLanguage": "en-IN",
-    "actionPlatform": [
-      "http://schema.org/DesktopWebPlatform",
-      "http://schema.org/MobileWebPlatform",
-      "http://schema.org/AndroidPlatform",
-      "http://schema.org/IOSPlatform"
-    ]
-  },
-  "result": { "@type": "FoodEstablishmentReservation", "name": "Table reservation" },
-  "agent": { "@type": "Restaurant", "@id": "https://www.zevamandiandgrills.in/#restaurant" }
+  "@graph": [
+    {
+      "@type": "ReserveAction",
+      "name": "Reserve a table at Zeva Mandi & Grills",
+      "target": {
+        "@type": "EntryPoint",
+        "urlTemplate": "https://www.zevamandiandgrills.in/reserve",
+        "inLanguage": "en-IN",
+        "actionPlatform": [
+          "http://schema.org/DesktopWebPlatform",
+          "http://schema.org/MobileWebPlatform",
+          "http://schema.org/AndroidPlatform",
+          "http://schema.org/IOSPlatform"
+        ]
+      },
+      "result": {
+        "@type": "FoodEstablishmentReservation",
+        "name": "Table reservation"
+      },
+      "agent": {
+        "@type": "Restaurant",
+        "@id": "https://www.zevamandiandgrills.in/#restaurant"
+      }
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://www.zevamandiandgrills.in/reserve#webpage",
+      "url": "https://www.zevamandiandgrills.in/reserve",
+      "name": "Reserve a table — Zeva Mandi & Grills, Bolar Mangaluru",
+      "description": "Book a table at Zeva Mandi & Grills, Bolar, Mangaluru. Up to 50 adults, a ₹500 advance by UPI, and a 10-minute hold from your booked time. Sign in with WhatsApp and your code arrives on your phone.",
+      "inLanguage": "en-IN",
+      "dateModified": "2026-11-28",
+      "isPartOf": {
+        "@id": "https://www.zevamandiandgrills.in/#website"
+      },
+      "about": {
+        "@id": "https://www.zevamandiandgrills.in/#restaurant"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.zevamandiandgrills.in/#organization",
+        "name": "Zeva Mandi & Grills",
+        "url": "https://www.zevamandiandgrills.in/"
+      }
+    }
+  ]
 }
 </script>
 <script type="application/ld+json">
@@ -386,8 +417,18 @@
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
   "itemListElement": [
-    { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.zevamandiandgrills.in/" },
-    { "@type": "ListItem", "position": 2, "name": "Reserve a table", "item": "https://www.zevamandiandgrills.in/reserve" }
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://www.zevamandiandgrills.in/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Reserve a table",
+      "item": "https://www.zevamandiandgrills.in/reserve"
+    }
   ]
 }
 </script>

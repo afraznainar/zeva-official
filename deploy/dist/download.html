@@ -118,10 +118,45 @@
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.zevamandiandgrills.in/" },
-    { "@type": "ListItem", "position": 2, "name": "Download the app", "item": "https://www.zevamandiandgrills.in/download" }
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://www.zevamandiandgrills.in/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Download the app",
+          "item": "https://www.zevamandiandgrills.in/download"
+        }
+      ]
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://www.zevamandiandgrills.in/download#webpage",
+      "url": "https://www.zevamandiandgrills.in/download",
+      "name": "Zeva App — Order Mandi Online in Mangalore",
+      "description": "Download the Zeva Mandi & Grills Android app and order chicken mandi, charcoal grills and seafood from Bolar, Mangaluru. Cash or UPI.",
+      "inLanguage": "en-IN",
+      "dateModified": "2026-11-27",
+      "isPartOf": {
+        "@id": "https://www.zevamandiandgrills.in/#website"
+      },
+      "about": {
+        "@id": "https://www.zevamandiandgrills.in/#restaurant"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.zevamandiandgrills.in/#organization",
+        "name": "Zeva Mandi & Grills",
+        "url": "https://www.zevamandiandgrills.in/"
+      }
+    }
   ]
 }
 </script>

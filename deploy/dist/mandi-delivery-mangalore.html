@@ -333,96 +333,139 @@
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "Restaurant",
-  "@id": "https://www.zevamandiandgrills.in/#restaurant",
-  "name": "Zeva Mandi & Grills",
-  "url": "https://www.zevamandiandgrills.in/",
-  "telephone": "+91 70227 71888",
-  "priceRange": "₹30–1850",
-  "servesCuisine": [
-    "Mandi",
-    "Arabic",
-    "Turkish",
-    "Grills"
-  ],
-  "hasMenu": "https://www.zevamandiandgrills.in/menu",
-  "acceptsReservations": true,
-  "address": {
-    "@type": "PostalAddress",
-    "streetAddress": "Shop no G03 Jeppu, Arfa Mirage tower, Morgans Gate Rd, Bolar",
-    "addressLocality": "Mangaluru",
-    "addressRegion": "Karnataka",
-    "postalCode": "575001",
-    "addressCountry": "IN"
-  },
-  "hasDeliveryMethod": "http://purl.org/goodrelations/v1#DeliveryModeOwnFleet",
-  "areaServed": [
+  "@graph": [
     {
-      "@type": "Place",
-      "name": "Bolar"
+      "@type": "Restaurant",
+      "@id": "https://www.zevamandiandgrills.in/#restaurant",
+      "name": "Zeva Mandi & Grills",
+      "url": "https://www.zevamandiandgrills.in/",
+      "telephone": "+91 70227 71888",
+      "priceRange": "₹30–1850",
+      "servesCuisine": [
+        "Mandi",
+        "Arabic",
+        "Turkish",
+        "Grills",
+        "Tandoor",
+        "Halal"
+      ],
+      "hasMenu": "https://www.zevamandiandgrills.in/menu",
+      "acceptsReservations": "True",
+      "address": {
+        "@type": "PostalAddress",
+        "streetAddress": "Shop no G03 Jeppu, Arfa Mirage tower, Morgans Gate Rd, Bolar",
+        "addressLocality": "Mangaluru",
+        "addressRegion": "Karnataka",
+        "postalCode": "575001",
+        "addressCountry": "IN"
+      },
+      "hasDeliveryMethod": "http://purl.org/goodrelations/v1#DeliveryModeOwnFleet",
+      "areaServed": [
+        {
+          "@type": "Place",
+          "name": "Bolar"
+        },
+        {
+          "@type": "Place",
+          "name": "Jeppu"
+        },
+        {
+          "@type": "Place",
+          "name": "Balmatta"
+        },
+        {
+          "@type": "Place",
+          "name": "Hampankatta"
+        },
+        {
+          "@type": "Place",
+          "name": "Bendoor"
+        },
+        {
+          "@type": "Place",
+          "name": "Attavar"
+        },
+        {
+          "@type": "Place",
+          "name": "Kudroli"
+        },
+        {
+          "@type": "Place",
+          "name": "Kankanady"
+        },
+        {
+          "@type": "Place",
+          "name": "Falnir"
+        },
+        {
+          "@type": "Place",
+          "name": "Pandeshwar"
+        },
+        {
+          "@type": "Place",
+          "name": "Maroli"
+        },
+        {
+          "@type": "Place",
+          "name": "Kadri"
+        },
+        {
+          "@type": "Place",
+          "name": "Jeppinamogaru"
+        },
+        {
+          "@type": "Place",
+          "name": "Mangaluru"
+        }
+      ],
+      "makesOffer": {
+        "@type": "Offer",
+        "name": "Mandi delivery in Mangalore",
+        "description": "Charcoal-grilled chicken, mutton, prawn and fish mandi delivered from Bolar across central Mangaluru. Free inside 3.5 km (6 km for Zeva Gold members), minimum order ₹480, daily 12 PM to 11 PM.",
+        "priceCurrency": "INR",
+        "price": "480",
+        "availability": "https://schema.org/InStock",
+        "url": "https://www.zevamandiandgrills.in/mandi-delivery-mangalore"
+      },
+      "alternateName": [
+        "Zeva Mandi and Grills",
+        "Zeva Restaurant Mangalore"
+      ],
+      "aggregateRating": {
+        "@type": "AggregateRating",
+        "ratingValue": "4.7",
+        "reviewCount": "134",
+        "bestRating": "5"
+      },
+      "sameAs": [
+        "https://www.instagram.com/zevarestaurant/",
+        "https://www.google.com/maps?cid=16420937955802426277",
+        "https://www.trustpilot.com/review/zevamandiandgrills.in"
+      ],
+      "hasMap": "https://www.google.com/maps?cid=16420937955802426277"
     },
     {
-      "@type": "Place",
-      "name": "Jeppu"
-    },
-    {
-      "@type": "Place",
-      "name": "Balmatta"
-    },
-    {
-      "@type": "Place",
-      "name": "Hampankatta"
-    },
-    {
-      "@type": "Place",
-      "name": "Bendoor"
-    },
-    {
-      "@type": "Place",
-      "name": "Attavar"
-    },
-    {
-      "@type": "Place",
-      "name": "Kudroli"
-    },
-    {
-      "@type": "Place",
-      "name": "Kankanady"
-    },
-    {
-      "@type": "Place",
-      "name": "Falnir"
-    },
-    {
-      "@type": "Place",
-      "name": "Pandeshwar"
-    },
-    {
-      "@type": "Place",
-      "name": "Maroli"
-    },
-    {
-      "@type": "Place",
-      "name": "Kadri"
-    },
-    {
-      "@type": "Place",
-      "name": "Jeppinamogaru"
-    },
-    {
-      "@type": "Place",
-      "name": "Mangaluru"
+      "@type": "WebPage",
+      "@id": "https://www.zevamandiandgrills.in/mandi-delivery-mangalore#webpage",
+      "url": "https://www.zevamandiandgrills.in/mandi-delivery-mangalore",
+      "name": "Mandi Delivery in Mangalore — Free Inside 3.5 km | Zeva",
+      "description": "Mandi home delivery in Mangalore from Zeva Mandi & Grills, Bolar. Free inside 3.5 km, 6 km for Zeva Gold, minimum ₹480, daily 12–11 PM. Order on the menu, the app or 070227 71888.",
+      "inLanguage": "en-IN",
+      "dateModified": "2026-11-30",
+      "isPartOf": {
+        "@id": "https://www.zevamandiandgrills.in/#website"
+      },
+      "about": {
+        "@id": "https://www.zevamandiandgrills.in/#restaurant"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.zevamandiandgrills.in/#organization",
+        "name": "Zeva Mandi & Grills",
+        "url": "https://www.zevamandiandgrills.in/"
+      }
     }
-  ],
-  "makesOffer": {
-    "@type": "Offer",
-    "name": "Mandi delivery in Mangalore",
-    "description": "Charcoal-grilled chicken, mutton, prawn and fish mandi delivered from Bolar across central Mangaluru. Free inside 3.5 km (6 km for Zeva Gold members), minimum order ₹480, daily 12 PM to 11 PM.",
-    "priceCurrency": "INR",
-    "price": "480",
-    "availability": "https://schema.org/InStock",
-    "url": "https://www.zevamandiandgrills.in/mandi-delivery-mangalore"
-  }
+  ]
 }
 </script>
 <script type="application/ld+json">

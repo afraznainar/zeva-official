@@ -477,113 +477,281 @@
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "Restaurant",
-  "@id": "https://www.zevamandiandgrills.in/#restaurant",
-  "name": "Zeva Mandi & Grills - Turkish and Arabic themed multi cuisine restaurant in Mangalore",
-  "alternateName": "Zeva Mandi and Grills",
-  "description": "Turkish and Arabic themed multi-cuisine mandi restaurant in Bolar, Mangaluru, serving mandi rice dishes, charcoal grills, kebabs and family favourites.",
-  "image": "https://www.zevamandiandgrills.in/assets/img/og-cover.jpg",
-  "url": "https://www.zevamandiandgrills.in/",
-  "telephone": "+91 70227 71888",
-  "servesCuisine": ["Mandi", "Arabic", "Turkish", "Grills", "Multi-cuisine"],
-  "priceRange": "₹30–1850",
-  "address": {
-    "@type": "PostalAddress",
-    "streetAddress": "Shop no G03 Jeppu, Arfa Mirage tower, Morgans Gate Rd, Bolar",
-    "addressLocality": "Mangaluru",
-    "addressRegion": "Karnataka",
-    "postalCode": "575001",
-    "addressCountry": "IN"
-  },
-  "geo": { "@type": "GeoCoordinates", "latitude": 12.8480914, "longitude": 74.852712 },
-  "hasMap": "https://www.google.com/maps?cid=16420937955802426277",
-  "openingHoursSpecification": [{
-    "@type": "OpeningHoursSpecification",
-    "dayOfWeek": ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"],
-    "opens": "12:00",
-    "closes": "23:00"
-  }],
-  "aggregateRating": { "@type": "AggregateRating", "ratingValue": "4.7", "reviewCount": "134", "bestRating": "5" },
-  "sameAs": [
-    "https://www.instagram.com/zevarestaurant/",
-    "https://www.google.com/maps?cid=16420937955802426277"
-  ],
-  "hasMenu": "https://www.zevamandiandgrills.in/menu",
-  "acceptsReservations": "True",
-  "potentialAction": [
+  "@graph": [
     {
-      "@type": "ReserveAction",
-      "target": {
-        "@type": "EntryPoint",
-        "urlTemplate": "https://www.zevamandiandgrills.in/reserve",
-        "inLanguage": "en-IN",
-        "actionPlatform": ["http://schema.org/DesktopWebPlatform", "http://schema.org/MobileWebPlatform", "http://schema.org/AndroidPlatform", "http://schema.org/IOSPlatform"]
+      "@type": "Restaurant",
+      "@id": "https://www.zevamandiandgrills.in/#restaurant",
+      "name": "Zeva Mandi & Grills",
+      "alternateName": [
+        "Zeva Mandi and Grills",
+        "Zeva Restaurant Mangalore"
+      ],
+      "description": "Turkish and Arabic themed multi-cuisine mandi restaurant in Bolar, Mangaluru, serving mandi rice dishes, charcoal grills, kebabs and family favourites.",
+      "image": "https://www.zevamandiandgrills.in/assets/img/og-cover.jpg",
+      "url": "https://www.zevamandiandgrills.in/",
+      "telephone": "+91 70227 71888",
+      "servesCuisine": [
+        "Mandi",
+        "Arabic",
+        "Turkish",
+        "Grills",
+        "Tandoor",
+        "Halal"
+      ],
+      "priceRange": "₹30–1850",
+      "address": {
+        "@type": "PostalAddress",
+        "streetAddress": "Shop no G03 Jeppu, Arfa Mirage tower, Morgans Gate Rd, Bolar",
+        "addressLocality": "Mangaluru",
+        "addressRegion": "Karnataka",
+        "postalCode": "575001",
+        "addressCountry": "IN"
       },
-      "result": { "@type": "FoodEstablishmentReservation", "name": "Table reservation" }
+      "geo": {
+        "@type": "GeoCoordinates",
+        "latitude": 12.8480914,
+        "longitude": 74.852712
+      },
+      "hasMap": "https://www.google.com/maps?cid=16420937955802426277",
+      "openingHoursSpecification": [
+        {
+          "@type": "OpeningHoursSpecification",
+          "dayOfWeek": [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday"
+          ],
+          "opens": "12:00",
+          "closes": "23:00"
+        }
+      ],
+      "aggregateRating": {
+        "@type": "AggregateRating",
+        "ratingValue": "4.7",
+        "reviewCount": "134",
+        "bestRating": "5"
+      },
+      "sameAs": [
+        "https://www.instagram.com/zevarestaurant/",
+        "https://www.google.com/maps?cid=16420937955802426277",
+        "https://www.trustpilot.com/review/zevamandiandgrills.in"
+      ],
+      "hasMenu": "https://www.zevamandiandgrills.in/menu",
+      "acceptsReservations": "True",
+      "potentialAction": [
+        {
+          "@type": "ReserveAction",
+          "target": {
+            "@type": "EntryPoint",
+            "urlTemplate": "https://www.zevamandiandgrills.in/reserve",
+            "inLanguage": "en-IN",
+            "actionPlatform": [
+              "http://schema.org/DesktopWebPlatform",
+              "http://schema.org/MobileWebPlatform",
+              "http://schema.org/AndroidPlatform",
+              "http://schema.org/IOSPlatform"
+            ]
+          },
+          "result": {
+            "@type": "FoodEstablishmentReservation",
+            "name": "Table reservation"
+          }
+        },
+        {
+          "@type": "OrderAction",
+          "target": {
+            "@type": "EntryPoint",
+            "urlTemplate": "https://www.zevamandiandgrills.in/menu",
+            "inLanguage": "en-IN",
+            "actionPlatform": [
+              "http://schema.org/DesktopWebPlatform",
+              "http://schema.org/MobileWebPlatform",
+              "http://schema.org/AndroidPlatform",
+              "http://schema.org/IOSPlatform"
+            ]
+          },
+          "deliveryMethod": [
+            "http://purl.org/goodrelations/v1#DeliveryModeOwnFleet",
+            "http://purl.org/goodrelations/v1#DeliveryModePickUp"
+          ]
+        }
+      ],
+      "keywords": "unlimited mandi, unlimited mandi Mangalore, unlimited mandi rice, mandi with unlimited rice, best mandi restaurant in Mangalore, mandi restaurant in Mangalore, chicken mandi, mutton mandi, alfaham mandi, mandi delivery Mangalore, Arabic restaurant Mangalore, Turkish restaurant Mangalore, charcoal grills, halal restaurant, family restaurant Bolar Mangaluru, seafood mandi",
+      "areaServed": [
+        {
+          "@type": "City",
+          "name": "Mangaluru"
+        },
+        {
+          "@type": "City",
+          "name": "Mangalore"
+        },
+        {
+          "@type": "AdministrativeArea",
+          "name": "Dakshina Kannada"
+        },
+        {
+          "@type": "Place",
+          "name": "Bolar, Mangalore"
+        },
+        {
+          "@type": "Place",
+          "name": "Jeppu, Mangalore"
+        },
+        {
+          "@type": "Place",
+          "name": "Morgans Gate Road, Mangalore"
+        },
+        {
+          "@type": "Place",
+          "name": "Balmatta, Mangalore"
+        },
+        {
+          "@type": "Place",
+          "name": "Hampankatta, Mangalore"
+        },
+        {
+          "@type": "Place",
+          "name": "Bendoor, Mangalore"
+        },
+        {
+          "@type": "Place",
+          "name": "Attavar, Mangalore"
+        },
+        {
+          "@type": "Place",
+          "name": "Kudroli, Mangalore"
+        },
+        {
+          "@type": "Place",
+          "name": "Kankanady, Mangalore"
+        },
+        {
+          "@type": "Place",
+          "name": "Falnir, Mangalore"
+        },
+        {
+          "@type": "Place",
+          "name": "Pandeshwar, Mangalore"
+        },
+        {
+          "@type": "Place",
+          "name": "Kadri, Mangalore"
+        }
+      ],
+      "paymentAccepted": "Cash, UPI",
+      "currenciesAccepted": "INR",
+      "publicAccess": true,
+      "smokingAllowed": false,
+      "isAccessibleForFree": true,
+      "hasDeliveryMethod": "http://purl.org/goodrelations/v1#DeliveryModeOwnFleet",
+      "knowsLanguage": [
+        "en",
+        "hi",
+        "kn",
+        "ml",
+        "ar"
+      ],
+      "menu": "https://www.zevamandiandgrills.in/menu",
+      "makesOffer": {
+        "@type": "Offer",
+        "name": "Unlimited mandi rice for dine-in guests",
+        "description": "Every mandi tray ordered for dine-in at Zeva Mandi & Grills comes with unlimited rice, refilled at the table at no extra charge. Meat is portioned by tray: QTR feeds 1, HALF 2, 3/4 3, FULL 4.",
+        "price": "250",
+        "priceCurrency": "INR",
+        "category": "Unlimited rice dine-in offer",
+        "availability": "https://schema.org/InStock",
+        "url": "https://www.zevamandiandgrills.in/unlimited-mandi-mangalore"
+      },
+      "hasOfferCatalog": {
+        "@type": "OfferCatalog",
+        "name": "Mandi and grill menu",
+        "itemListElement": [
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "MenuItem",
+              "name": "Classic Chicken Mandi"
+            },
+            "price": "250",
+            "priceCurrency": "INR"
+          },
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "MenuItem",
+              "name": "Alfaham Chicken Mandi"
+            },
+            "price": "250",
+            "priceCurrency": "INR"
+          },
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "MenuItem",
+              "name": "Grill Mutton Mandi"
+            },
+            "price": "420",
+            "priceCurrency": "INR"
+          },
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "MenuItem",
+              "name": "Prawns Mandi"
+            },
+            "price": "750",
+            "priceCurrency": "INR"
+          },
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "MenuItem",
+              "name": "Pahadi Chicken Tikka"
+            },
+            "price": "320",
+            "priceCurrency": "INR"
+          },
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "MenuItem",
+              "name": "Dragon Chicken"
+            },
+            "price": "240",
+            "priceCurrency": "INR"
+          }
+        ]
+      }
     },
     {
-      "@type": "OrderAction",
-      "target": {
-        "@type": "EntryPoint",
-        "urlTemplate": "https://www.zevamandiandgrills.in/menu",
-        "inLanguage": "en-IN",
-        "actionPlatform": ["http://schema.org/DesktopWebPlatform", "http://schema.org/MobileWebPlatform", "http://schema.org/AndroidPlatform", "http://schema.org/IOSPlatform"]
+      "@type": "WebPage",
+      "@id": "https://www.zevamandiandgrills.in/#webpage",
+      "url": "https://www.zevamandiandgrills.in/",
+      "name": "Zeva Mandi & Grills | Best Mandi Restaurant in Mangalore",
+      "description": "Best mandi in Mangalore — Zeva Mandi & Grills, Bolar. Chicken, mutton, prawn & fish mandi, charcoal grills, halal, delivery daily 12–11.",
+      "inLanguage": "en-IN",
+      "dateModified": "2026-11-30",
+      "isPartOf": {
+        "@id": "https://www.zevamandiandgrills.in/#website"
       },
-      "deliveryMethod": [
-        "http://purl.org/goodrelations/v1#DeliveryModeOwnFleet",
-        "http://purl.org/goodrelations/v1#DeliveryModePickUp"
-      ]
+      "about": {
+        "@id": "https://www.zevamandiandgrills.in/#restaurant"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.zevamandiandgrills.in/#organization",
+        "name": "Zeva Mandi & Grills",
+        "url": "https://www.zevamandiandgrills.in/"
+      }
     }
-  ],
-  "keywords": "unlimited mandi, unlimited mandi Mangalore, unlimited mandi rice, mandi with unlimited rice, best mandi restaurant in Mangalore, mandi restaurant in Mangalore, chicken mandi, mutton mandi, alfaham mandi, mandi delivery Mangalore, Arabic restaurant Mangalore, Turkish restaurant Mangalore, charcoal grills, halal restaurant, family restaurant Bolar Mangaluru, seafood mandi",
-  "areaServed": [
-    { "@type": "City", "name": "Mangaluru" },
-    { "@type": "City", "name": "Mangalore" },
-    { "@type": "AdministrativeArea", "name": "Dakshina Kannada" },
-    { "@type": "Place", "name": "Bolar, Mangalore" },
-    { "@type": "Place", "name": "Jeppu, Mangalore" },
-    { "@type": "Place", "name": "Morgans Gate Road, Mangalore" },
-    { "@type": "Place", "name": "Balmatta, Mangalore" },
-    { "@type": "Place", "name": "Hampankatta, Mangalore" },
-    { "@type": "Place", "name": "Bendoor, Mangalore" },
-    { "@type": "Place", "name": "Attavar, Mangalore" },
-    { "@type": "Place", "name": "Kudroli, Mangalore" },
-    { "@type": "Place", "name": "Kankanady, Mangalore" },
-    { "@type": "Place", "name": "Falnir, Mangalore" },
-    { "@type": "Place", "name": "Pandeshwar, Mangalore" },
-    { "@type": "Place", "name": "Kadri, Mangalore" }
-  ],
-  "paymentAccepted": "Cash, UPI",
-  "currenciesAccepted": "INR",
-  "publicAccess": true,
-  "smokingAllowed": false,
-  "isAccessibleForFree": true,
-  "hasDeliveryMethod": "http://purl.org/goodrelations/v1#DeliveryModeOwnFleet",
-  "knowsLanguage": ["en", "hi", "kn", "ml", "ar"],
-  "menu": "https://www.zevamandiandgrills.in/menu",
-  "makesOffer": {
-    "@type": "Offer",
-    "name": "Unlimited mandi rice for dine-in guests",
-    "description": "Every mandi tray ordered for dine-in at Zeva Mandi & Grills comes with unlimited rice, refilled at the table at no extra charge. Meat is portioned by tray: QTR feeds 1, HALF 2, 3/4 3, FULL 4.",
-    "price": "250",
-    "priceCurrency": "INR",
-    "category": "Unlimited rice dine-in offer",
-    "availability": "https://schema.org/InStock",
-    "url": "https://www.zevamandiandgrills.in/unlimited-mandi-mangalore"
-  },
-  "hasOfferCatalog": {
-    "@type": "OfferCatalog",
-    "name": "Mandi and grill menu",
-    "itemListElement": [
-      { "@type": "Offer", "itemOffered": { "@type": "MenuItem", "name": "Classic Chicken Mandi" }, "price": "250", "priceCurrency": "INR" },
-      { "@type": "Offer", "itemOffered": { "@type": "MenuItem", "name": "Alfaham Chicken Mandi" }, "price": "250", "priceCurrency": "INR" },
-      { "@type": "Offer", "itemOffered": { "@type": "MenuItem", "name": "Grill Mutton Mandi" }, "price": "420", "priceCurrency": "INR" },
-      { "@type": "Offer", "itemOffered": { "@type": "MenuItem", "name": "Prawns Mandi" }, "price": "750", "priceCurrency": "INR" },
-      { "@type": "Offer", "itemOffered": { "@type": "MenuItem", "name": "Pahadi Chicken Tikka" }, "price": "320", "priceCurrency": "INR" },
-      { "@type": "Offer", "itemOffered": { "@type": "MenuItem", "name": "Dragon Chicken" }, "price": "240", "priceCurrency": "INR" }
-    ]
-  }
-}</script>
+  ]
+}
+</script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -593,10 +761,17 @@
       "@id": "https://www.zevamandiandgrills.in/#website",
       "url": "https://www.zevamandiandgrills.in/",
       "name": "Zeva Mandi & Grills",
-      "alternateName": ["Zeva Mandi and Grills", "Zeva Restaurant Mangalore"],
+      "alternateName": [
+        "Zeva Mandi and Grills",
+        "Zeva Restaurant Mangalore"
+      ],
       "inLanguage": "en-IN",
-      "publisher": { "@id": "https://www.zevamandiandgrills.in/#organization" },
-      "about": { "@id": "https://www.zevamandiandgrills.in/#restaurant" }
+      "publisher": {
+        "@id": "https://www.zevamandiandgrills.in/#organization"
+      },
+      "about": {
+        "@id": "https://www.zevamandiandgrills.in/#restaurant"
+      }
     },
     {
       "@type": "Organization",
@@ -606,12 +781,15 @@
       "logo": "https://www.zevamandiandgrills.in/assets/img/icon-512.png",
       "image": "https://www.zevamandiandgrills.in/assets/img/og-cover.jpg",
       "telephone": "+91 70227 71888",
-      "email": "hello@zevamandiandgrills.in",
+      "email": "zevamandiandgrills@gmail.com",
       "sameAs": [
         "https://www.instagram.com/zevarestaurant/",
-        "https://www.google.com/maps?cid=16420937955802426277"
+        "https://www.google.com/maps?cid=16420937955802426277",
+        "https://www.trustpilot.com/review/zevamandiandgrills.in"
       ],
-      "location": { "@id": "https://www.zevamandiandgrills.in/#restaurant" }
+      "location": {
+        "@id": "https://www.zevamandiandgrills.in/#restaurant"
+      }
     }
   ]
 }
@@ -624,42 +802,66 @@
     {
       "@type": "Question",
       "name": "Where is the best mandi restaurant in Mangalore?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Zeva Mandi & Grills is a mandi restaurant in Mangalore located at Shop no G03 Jeppu, Arfa Mirage tower, Morgans Gate Rd, Bolar, Mangaluru 575001 — near Zudio, Bolar. It serves Arabic and Turkish style mandi and grills and is rated 4.7 stars by 134 Google reviewers." }
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Zeva Mandi & Grills is a mandi restaurant in Mangalore located at Shop no G03 Jeppu, Arfa Mirage tower, Morgans Gate Rd, Bolar, Mangaluru 575001 — near Zudio, Bolar. It serves Arabic and Turkish style mandi and grills and is rated 4.7 stars by 134 Google reviewers."
+      }
     },
     {
       "@type": "Question",
       "name": "What are the opening hours of Zeva Mandi & Grills Mangalore?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Zeva Mandi & Grills in Bolar, Mangaluru is open every day of the week from 12:00 PM to 11:00 PM." }
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Zeva Mandi & Grills in Bolar, Mangaluru is open every day of the week from 12:00 PM to 11:00 PM."
+      }
     },
     {
       "@type": "Question",
       "name": "What dishes are famous at Zeva Mandi & Grills?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Guest favourites include chicken mandi, grilled chicken mandi, mutton mandi, pahadi chicken tikka, dragon chicken, afghani chicken gravy and a range of charcoal grills and Turkish and Arabic starters." }
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Guest favourites include chicken mandi, grilled chicken mandi, mutton mandi, pahadi chicken tikka, dragon chicken, afghani chicken gravy and a range of charcoal grills and Turkish and Arabic starters."
+      }
     },
     {
       "@type": "Question",
       "name": "What is mandi?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Mandi is a traditional Arabic rice dish in which meat is slow-cooked and smoked over fragrant basmati rice cooked with Arabian spices. Zeva Mandi & Grills prepares it in the traditional way for dine-in guests in Mangaluru." }
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Mandi is a traditional Arabic rice dish in which meat is slow-cooked and smoked over fragrant basmati rice cooked with Arabian spices. Zeva Mandi & Grills prepares it in the traditional way for dine-in guests in Mangaluru."
+      }
     },
     {
       "@type": "Question",
       "name": "How do I contact or order from Zeva Mandi & Grills, Bolar Mangaluru?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Call Zeva Mandi & Grills at +91 70227 71888 to ask about the menu, takeaway and table reservations. The restaurant is open daily from 12 PM to 11 PM." }
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Call Zeva Mandi & Grills at +91 70227 71888 to ask about the menu, takeaway and table reservations. The restaurant is open daily from 12 PM to 11 PM."
+      }
     },
     {
       "@type": "Question",
       "name": "How do I leave a Google review for Zeva Mandi & Grills?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Search Zeva Mandi & Grills on Google Maps and tap Write a review, or scan the QR code on the table card, which opens the Google review page directly." }
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Search Zeva Mandi & Grills on Google Maps and tap Write a review, or scan the QR code on the table card, which opens the Google review page directly."
+      }
     },
     {
       "@type": "Question",
       "name": "What are the prices at Zeva Mandi & Grills?",
-      "acceptedAnswer": { "@type": "Answer", "text": "The new soft launch menu starts at ₹30 for a rotti and ₹50 for fresh juices. Mandi is priced by portion — Alfaham and Classic Chicken Mandi from ₹250 (quarter) to ₹980 (full), Grill Mutton Mandi from ₹420 to ₹1,800 — and all prices are exclusive of GST. See the full menu with prices on the menu page." }
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The new soft launch menu starts at ₹30 for a rotti and ₹50 for fresh juices. Mandi is priced by portion — Alfaham and Classic Chicken Mandi from ₹250 (quarter) to ₹980 (full), Grill Mutton Mandi from ₹420 to ₹1,800 — and all prices are exclusive of GST. See the full menu with prices on the menu page."
+      }
     },
     {
       "@type": "Question",
       "name": "Is there unlimited mandi rice in Mangalore?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Yes — at Zeva Mandi & Grills in Bolar, every mandi tray ordered for dine-in comes with unlimited rice, refilled at the table at no extra charge. A quarter chicken mandi starts at ₹250, and takeaway or delivery trays are packed once." }
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes — at Zeva Mandi & Grills in Bolar, every mandi tray ordered for dine-in comes with unlimited rice, refilled at the table at no extra charge. A quarter chicken mandi starts at ₹250, and takeaway or delivery trays are packed once."
+      }
     }
   ]
 }
