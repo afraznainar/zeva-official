@@ -249,7 +249,8 @@ Customer accounts, orders, wallet and Gold live in the Worker module
 - Order statuses: `pending` (customer sees "Pending confirmation") → `preparing`
   (staff pressed **Accept order**) → `out` → `done`, plus `cancelled`. The
   schema batch also rewrites legacy `new`/`ready` rows into the new names.
-- **Accepting prints two copies, and nothing else prints** (28 Nov 2026). The
+- **Accepting prints two copies, bills the order, and nothing else prints**
+  (28 Nov 2026; the Afrobilling bill joined it on 30 Nov 2026). The
   Accept button is `POST /api/admin/order {id, status:'preparing'}`, so
   `adminSetStatus` sends the order through the counter's print bridge twice: a
   kitchen ticket (`kind:'kitchen'` — quantities and the customer's note, no
@@ -261,9 +262,12 @@ Customer accounts, orders, wallet and Gold live in the Worker module
   `PRINT_BRIDGE_URL`
   (`printer-bridge.js`), because the site runs in a data centre and the printers
   sit in the restaurant; the bridge picks the Windows queue from the job's
-  `printer`. Only the first acceptance prints (`before !== 'preparing'`), so
-  reopening and re-accepting never leaves a third copy, and **Print again** on an
-  accepted card repeats both through `POST /api/admin/print {id}`. The answer
+  `printer`.   Only the first acceptance prints, and the status move is a conditional
+  `UPDATE ... WHERE id = ? AND status = ?`: two taps, or the 8-second poll
+  redrawing the card mid-request, cannot both win, and the loser answers
+  `unchanged` with no print (30 Nov 2026). Reopening and re-accepting therefore
+  never leaves a third copy, and **Print again** on an accepted card repeats both
+  through `POST /api/admin/print {id}` without billing again. The answer
   carries `print: {kitchen, bill}` and the dashboard alerts on whichever copy
   failed, naming the queue — a missing kitchen queue is the usual first symptom,
   fixed with the printer's real Windows name in `PRINT_KITCHEN_PRINTER` (or
@@ -644,6 +648,48 @@ Sound only plays after someone taps **Enable sound** once on the device (browser
 autoplay rules); the choice is remembered per device. Nothing here is in the
 public nav — share `/admin` and the passcode with staff only. The passcode is
 kept on disk at `deploy/admin-passcode.secret` (gitignored).
+
+## Afrobilling (the counter's till)
+
+Every website order the counter accepts also becomes a bill in **Afrobilling**,
+the POS at `http://localhost:3100` (its `/api/v1/mcp` MCP endpoint). The till runs
+on the same computer as the print bridge, so the bill is created from there and
+not from the Worker: the Accept tap calls `POST /afrobilling` on
+`printer-bridge.js` (see `deploy/afrobilling.js`), which calls `create_order`
+and answers with the till's own bill number.
+
+- **Only an accepted order is billed.** The bill is created beside the two
+  printed copies and only when the row actually moves to `preparing`; the losing
+  request of a double Accept returns `unchanged`. `POST /api/admin/afrobilling`
+  — the **Bill in Afrobilling** button on an accepted card — retries a bill that
+  failed, and refuses a `pending` order (`accept the order first`).
+- **One website order is one bill.** The ledger at
+  `deploy/.afrobilling-bills.json` (gitignored) is keyed by order id and collapses
+  two calls that arrive together, so a re-accept, a retried request or a bridge
+  restart answers the same bill. **Print again** never creates a bill.
+- **Items are matched by name.** Afrobilling keeps its own menu (192 items, with
+  portions spelled out: “Alfaham Mandi - Quarter”, “Sweet Corn Soup - Chicken”).
+  The page's `QTR / HALF / ¾ / FULL / VEG / CKN / MTN` become those words; an exact
+  name wins, then the item containing every word of the line, with the price
+  settling a tie. Every priced line on `/menu` maps today. A line with no match
+  fails the bill and names the dish — a bill missing a dish is worse than none.
+- The bill's notes carry `Zeva web order #<id>`, cash or the UPI state, and any
+  Zeva Money spent. Settling and voiding stay in Afrobilling; the site never
+  touches money there.
+- **Setup, on the counter computer.** The staff API key goes in
+  `deploy/.afrobilling-key` (one line, gitignored; `start-print.cmd` warns when
+  it is missing). `AFROBILLING_KEY` in the environment beats the file, and
+  `AFROBILLING_URL` (default the local MCP address), `AFROBILLING_BRANCH`
+  (default the first location) and `AFROBILLING=off` override the rest. It rides
+  on `PRINT_BRIDGE_URL`, so in Production it works exactly when printing does.
+- **Testing rule: water only.** A test bill is a real row in the till, so the
+  owner allows trying this with **Water** (₹30) orders and nothing else. Two such
+  bills came out of the 30 Nov 2026 run — `20261130-0004` and `20261130-0005`,
+  both OPEN takeaway water orders — and are the owner's to cancel.
+- Two prices in the till disagree with the menu: **Carrot Halwa With Ice Cream**
+  (₹220 there, ₹160 here) and **Butter Pudding** (₹80 there, ₹180 here). The bill
+  compares its tax-exclusive total with the order's item total and says so on the
+  dashboard while they differ.
 
 ## Members page
 

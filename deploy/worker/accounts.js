@@ -2965,6 +2965,62 @@ async function printOrderCopies(env, order) {
   return { kitchen: await printCopy(env, copy, "kitchen"), bill: await printCopy(env, copy, "bill") };
 }
 
+/* ------------------------------------------------------------
+   The Afrobilling bill
+   ------------------------------------------------------------
+   Afrobilling is the counter's till and it runs on the counter's own
+   computer (http://localhost:3100), which a deployed Worker can never
+   reach. So the accepted order is billed through the same local bridge
+   that prints it, and afrobilling.js there keeps the ledger: one
+   website order is one bill, however often this is called.
+
+   Nothing here runs for an order the counter has not accepted — the
+   bill is created from the Accept tap, and a retry is staff's own
+   "Bill in Afrobilling" button on an accepted order. */
+
+async function counterBill(env, order) {
+  const bridge = printBridge(env);
+  if (!bridge) return { ok: false, error: "printer bridge not configured" };
+  const url = bridge.replace(/\/print\/?$/, "/afrobilling");
+  const headers = { "content-type": "application/json" };
+  if (env.PRINT_BRIDGE_TOKEN) headers["x-print-token"] = String(env.PRINT_BRIDGE_TOKEN);
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: headers,
+      body: JSON.stringify({ id: order.id, order: order })
+    });
+    const data = await response.json().catch(function () { return {}; });
+    if (!response.ok || !(data && data.ok)) {
+      return { ok: false, error: (data && data.error) || "Afrobilling bridge error " + response.status };
+    }
+    return {
+      ok: true,
+      created: data.created !== false,
+      duplicate: Boolean(data.duplicate),
+      bill: data.bill || null,
+      warning: data.warning || null
+    };
+  } catch (error) {
+    return { ok: false, error: "Afrobilling bridge unreachable: " + error.message };
+  }
+}
+
+// A bill that did not reach Afrobilling (a dish missing from its menu, the till
+// closed, the bridge down) is retried from the order card. A pending order is
+// refused: the bill belongs to an accepted order, never to one the counter may
+// still decline. The bridge answers the same bill for a second call.
+export async function adminCounterBill(env, body) {
+  const db = await database(env);
+  const id = String((body && body.id) || "");
+  if (!id) return json(400, { error: "bad request" });
+  const row = await db.prepare("SELECT " + ORDER_FIELDS + " FROM orders WHERE id = ?").bind(id).first();
+  if (!row) return json(404, { error: "unknown order" });
+  if (row.status === "pending") return json(409, { error: "accept the order first" });
+  const bill = await counterBill(env, shapeOrder(row));
+  return json(200, { ok: Boolean(bill.ok), id: id, afrobilling: bill });
+}
+
 export async function adminSetStatus(env, body) {
   const db = await database(env);
   const id = String((body && body.id) || "");
@@ -2977,13 +3033,27 @@ export async function adminSetStatus(env, body) {
   const order = await db.prepare("SELECT " + ORDER_FIELDS + " FROM orders WHERE id = ?").bind(id).first();
   if (!order) return json(404, { error: "unknown order" });
   const before = order.status;
-  await db.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ?").bind(status, Date.now(), id).run();
+  // The read above cannot guard on its own: two taps, or the 8-second poll
+  // re-drawing the card while the first accept is still printing, would both
+  // see "pending" and both print and bill. Only the request whose UPDATE moved
+  // the row carries on, so one order gets one kitchen ticket, one bill and one
+  // Afrobilling bill.
+  const moved = await db
+    .prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
+    .bind(status, Date.now(), id, before)
+    .run();
+  if (moved && moved.meta && moved.meta.changes === 0) {
+    const now = await db.prepare("SELECT " + ORDER_FIELDS + " FROM orders WHERE id = ?").bind(id).first();
+    return json(200, { ok: true, id: id, status: (now && now.status) || status, unchanged: true, cashback: 0, print: null });
+  }
 
-  // Only the first acceptance prints. Reopening an order and accepting it
-  // again would otherwise leave the counter with a third copy of the bill.
+  // Only the first acceptance prints and bills. Reopening an order and
+  // accepting it again would otherwise leave a third copy of the bill.
   let print = null;
   if (status === "preparing" && before !== "preparing") {
-    print = await printOrderCopies(env, shapeOrder(order));
+    const accepted = shapeOrder(order);
+    print = await printOrderCopies(env, accepted);
+    print.afrobilling = await counterBill(env, accepted);
   }
 
   let credited = 0;
@@ -3442,6 +3512,10 @@ export async function handleAccounts(request, env, url) {
     if (path === "/api/admin/print" && request.method === "POST") {
       if (!sameOrigin(request, env)) return json(403, { error: "cross-origin request" });
       return adminReprint(env, await readJson(request));
+    }
+    if (path === "/api/admin/afrobilling" && request.method === "POST") {
+      if (!sameOrigin(request, env)) return json(403, { error: "cross-origin request" });
+      return adminCounterBill(env, await readJson(request));
     }
     if (path === "/api/admin/upi" && request.method === "POST") {
       if (!sameOrigin(request, env)) return json(403, { error: "cross-origin request" });

@@ -27,14 +27,21 @@
           -d '{"text":"test line"}'
 
    ROUTES
-     GET  /health  -> { ok, printer, status }
-     POST /print   -> { text }  or raw text body  -> prints it
+     GET  /health       -> { ok, printer, status }
+     POST /print        -> { text }  or raw text body  -> prints it
+     POST /afrobilling  -> { order }  -> one bill in Afrobilling (see afrobilling.js)
+
+   AFROBILLING
+     The counter's till is on this machine too (http://localhost:3100),
+     so the accepted order is billed from here rather than from the site.
+     Put the staff API key in .afrobilling-key (never committed).
    ============================================================ */
 
 "use strict";
 
 const http = require("http");
 const { printBill, printerStatus, toJobText, KITCHEN_PRINTER } = require("./print-core");
+const afrobilling = require("./afrobilling");
 
 const PORT = Number(process.env.BRIDGE_PORT || 8080);
 const TOKEN = String(process.env.PRINT_BRIDGE_TOKEN || "");
@@ -91,6 +98,37 @@ const server = http.createServer(async function (req, res) {
     return;
   }
 
+  // The accepted website order becomes one Afrobilling bill. afrobilling.js
+  // keeps the ledger, so a repeated accept or a retried call is the same bill.
+  if (path === "/afrobilling" && req.method === "POST") {
+    if (!authorised(req, url)) { reply(res, 401, { ok: false, error: "unauthorised" }); return; }
+    let body = null;
+    try {
+      body = JSON.parse((await readBody(req)) || "{}");
+    } catch (error) {
+      reply(res, 400, { ok: false, error: "bad json" });
+      return;
+    }
+    const order = body && body.order && typeof body.order === "object" ? body.order : body;
+    if (!order || !order.id || !Array.isArray(order.items)) {
+      reply(res, 400, { ok: false, error: "need an order with an id and items" });
+      return;
+    }
+    const result = await afrobilling.createBill(order);
+    if (!result.ok) {
+      console.error("[bridge] afrobilling bill failed for #" + order.id + ":", result.error);
+      reply(res, 502, result);
+      return;
+    }
+    if (result.warning) console.warn("[bridge] afrobilling #" + order.id + ": " + result.warning);
+    console.log(
+      "[bridge] afrobilling bill " + (result.created ? "created" : "already on file") +
+      " for #" + order.id + (result.bill && result.bill.id ? " (" + result.bill.id + ")" : "")
+    );
+    reply(res, 200, result);
+    return;
+  }
+
   if (path === "/print" && req.method === "POST") {
     if (!authorised(req, url)) { reply(res, 401, { ok: false, error: "unauthorised" }); return; }
     let raw;
@@ -144,5 +182,14 @@ server.listen(PORT, function () {
   console.log("  bill queue:    " + (process.env.PRINT_PRINTER || "BILL") + " (direct RAW, Windows spooler)");
   console.log("  kitchen queue: " + KITCHEN_PRINTER);
   console.log("  token: " + (TOKEN ? "required" : "not set (anyone who can reach this port can print)"));
+  const afro = afrobilling.config();
+  console.log(
+    "  afrobilling: " +
+    (afro.off
+      ? "switched off (AFROBILLING=off)"
+      : afro.key
+        ? afro.url
+        : "no key - put it in .afrobilling-key or accepted orders will not be billed")
+  );
   console.log("  next: cloudflared tunnel --url http://localhost:" + PORT);
 });

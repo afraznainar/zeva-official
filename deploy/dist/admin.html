@@ -358,6 +358,13 @@
   .foot a { color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--line-strong); }
 
   html { scrollbar-color: var(--line-strong) transparent; }
+  /* Afrobilling bill line: one thin row under the counters */
+  .afro-note {
+    margin: -4px 0 14px; padding: 9px 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: rgba(255, 244, 230, .03);
+    font-size: 12.5px; line-height: 1.5; color: var(--text-2);
+  }
+  .afro-note.bad { border-color: rgba(214, 92, 92, .55); color: #f2b6b6; }
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -398,6 +405,7 @@
 
   <main class="wrap">
     <div class="stats" id="stats"></div>
+    <div class="afro-note" id="afroNote" hidden></div>
 
     <div class="board">
       <div class="main-col">
@@ -712,6 +720,9 @@
   }
 
   var flashIds = {};
+  // One order, one action at a time: the 8-second poll can redraw a card while
+  // the first Accept is still printing, and a second tap must not go out.
+  var busyOrders = {};
 
   function alertFor(fresh) {
     chime();
@@ -809,6 +820,9 @@
     // Accepting prints the kitchen ticket and the bill; this repeats both when
     // a roll jammed or a printer was switched off at that moment.
     if (o.status === 'preparing' || o.status === 'out') acts.push('<button data-print="' + esc(o.id) + '">Print again</button>');
+    // Accepting bills the order in Afrobilling. This is only for a bill that
+    // did not get there; the till answers the same bill for a second tap.
+    if (o.status !== 'pending' && o.status !== 'cancelled') acts.push('<button data-afro="' + esc(o.id) + '">Bill in Afrobilling</button>');
     if (o.status === 'pending' || o.status === 'preparing') acts.push('<button data-set="' + esc(o.id) + '|out">' + (o.mode === 'pickup' ? 'Ready for pickup' : 'Out for delivery') + '</button>');
     if (o.status === 'out') acts.push('<button class="primary" data-set="' + esc(o.id) + '|done">Delivered</button>');
     if (o.status !== 'done' && o.status !== 'cancelled') acts.push('<button class="danger" data-set="' + esc(o.id) + '|cancelled">Cancel</button>');
@@ -864,6 +878,7 @@
   // instead of leaving staff to find out when the food is already cooking.
   function reportPrint(orderId, print) {
     if (!print) return;
+    if (print.afrobilling) reportBill(orderId, print.afrobilling);
     var failed = [];
     if (print.kitchen && !print.kitchen.ok) {
       failed.push('Kitchen ticket (' + (print.kitchen.printer || 'kitchen printer') + '): ' + (print.kitchen.error || 'did not print'));
@@ -881,6 +896,35 @@
     }
     window.alert('Order #' + orderId + ' is accepted, but a copy did not print.\n\n' + failed.join('\n\n') +
       '\n\nCheck the printer and paper, then use Print again on the order.');
+  }
+
+  // The order's own bill in Afrobilling, the till the staff settle on. It is
+  // created by the Accept tap; this says whether it worked and why not.
+  function reportBill(orderId, afro) {
+    var note = $('afroNote');
+    if (!afro) return;
+    if (afro.skipped) { if (note) note.hidden = true; return; }
+    if (afro.ok) {
+      var ref = afro.bill && afro.bill.id ? ' #' + afro.bill.id : '';
+      if (note) {
+        note.hidden = false;
+        note.className = 'afro-note';
+        note.textContent = 'Afrobilling bill' + ref + (afro.duplicate ? ' was already on file' : ' created') +
+          ' for #' + orderId + '.' + (afro.warning ? ' ' + afro.warning : '');
+      }
+      if (afro.warning) {
+        window.alert('Order #' + orderId + ' is in Afrobilling' + ref + ', but the amount needs a look.\n\n' + afro.warning);
+      }
+      return;
+    }
+    if (note) {
+      note.hidden = false;
+      note.className = 'afro-note bad';
+      note.textContent = 'Afrobilling bill for #' + orderId + ' was not created: ' + (afro.error || 'unknown error');
+    }
+    window.alert('Order #' + orderId + ' is accepted, but the Afrobilling bill was not created.\n\n' +
+      (afro.error || 'unknown error') +
+      '\n\nFix that, then tap \u201cBill in Afrobilling\u201d on the order \u2014 it will not make a second bill.');
   }
 
   /* ---------------- messages to the customer's phone ---------------- */
@@ -956,6 +1000,8 @@
     var set = e.target.closest('[data-set]');
     if (set) {
       var bits = set.getAttribute('data-set').split('|');
+      if (busyOrders[bits[0]]) return;
+      busyOrders[bits[0]] = true;
       set.disabled = true;
       fetch('/api/admin/order', {
         method: 'POST',
@@ -963,11 +1009,28 @@
         body: JSON.stringify({ id: bits[0], status: bits[1] })
       }).then(function (r) { return r.json().catch(function () { return {}; }); })
         .then(function (d) {
+          busyOrders[bits[0]] = false;
           reportPrint(bits[0], d && d.print);
           firstLoad = true;
           load(false);
         })
-        .catch(function () { set.disabled = false; });
+        .catch(function () { busyOrders[bits[0]] = false; set.disabled = false; });
+      return;
+    }
+    var afro = e.target.closest('[data-afro]');
+    if (afro) {
+      var afroId = afro.getAttribute('data-afro');
+      afro.disabled = true;
+      fetch('/api/admin/afrobilling', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: afroId })
+      }).then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (d) {
+          afro.disabled = false;
+          reportBill(afroId, d && d.afrobilling);
+        })
+        .catch(function () { afro.disabled = false; });
       return;
     }
     var again = e.target.closest('[data-print]');

@@ -19,6 +19,12 @@ if not exist ".print-token" (
 
 set /p TOKEN=<.print-token
 
+if not exist ".afrobilling-key" (
+  echo WARNING: .afrobilling-key is missing. Accepted website orders will
+  echo still print, but no bill will be created in Afrobilling.
+  echo Paste the staff API key into that file ^(one line, nothing else^).
+)
+
 echo Starting print bridge on port 8080 ...
 start "Zeva print bridge" /min cmd /c "set PRINT_BRIDGE_TOKEN=%TOKEN%&&node printer-bridge.js"
 

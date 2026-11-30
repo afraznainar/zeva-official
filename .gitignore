@@ -3,6 +3,10 @@ deploy/.print-token
 .print-token
 *.secret
 
+# Afrobilling staff key, and the ledger that keeps one bill per website order
+deploy/.afrobilling-key
+deploy/.afrobilling-bills.json
+
 # Dependencies
 node_modules/
 
