@@ -16,6 +16,8 @@ node_modules/
 
 # Logs and OS junk
 *.log
+deploy/.print-agent.log*
+deploy/.print-agent.stop
 npm-debug.log*
 .DS_Store
 Thumbs.db

@@ -691,6 +691,44 @@ and answers with the till's own bill number.
   compares its tax-exclusive total with the order's item total and says so on the
   dashboard while they differ.
 
+## The print agent (printing survives a reboot)
+
+`deploy/print-agent.js` is what runs on the counter computer: it starts the
+print bridge (`printer-bridge.js`, port 8080) and the Cloudflare quick tunnel,
+restarts either one within five seconds of it stopping, and — because a quick
+tunnel is a **new hostname on every run** — reads that hostname out of
+cloudflared's own output and POSTs it to `/api/bridge/announce`.
+
+- `POST /api/bridge/announce {url}` is authenticated by `x-print-token` (the
+  same secret every print carries) and stores the address in the D1 `bridge`
+  table. `resolvePrintBridge(env)` in `worker/accounts.js` prefers that row and
+  falls back to the `PRINT_BRIDGE_URL` secret, so the secret is only the address
+  for a bridge that has never announced: staff no longer re-paste the tunnel URL
+  after a reboot, and a secret left pointing at a dead tunnel cannot stop
+  printing. `worker/index.js` and `accounts.js` both resolve through it, so
+  `/api/print`, Accept's two copies and the Afrobilling bill agree.
+- The agent logs to `deploy/.print-agent.log` (gitignored, one rollover at
+  2 MB), retries a failed announce every 15 s for 30 minutes, and re-announces
+  every 15 minutes so a Worker deploy or a restored database finds the counter
+  again.
+- **Install it on the counter:** `powershell -NoProfile -ExecutionPolicy Bypass
+  -File scripts/install-print-agent.ps1` writes the shortcut **Zeva print
+  bridge** into this user's Startup folder (target `wscript.exe`, argument
+  `deploy\print-agent.vbs`) and starts it; `-Remove` deletes the shortcut. No
+  administrator rights, because **Task Scheduler refuses task creation on this
+  machine without elevation** (`Access is denied`, even for a plain `/SC
+  ONLOGON` task). Startup means *logon*, not boot: the counter PC has to be
+  signed in, which is where Afrobilling lives too.
+- `deploy/print-agent.vbs` is the layer above the agent: it runs
+  `print-agent.js` hidden and runs it again ten seconds after any non-zero
+  exit, so a crash of the agent itself also comes back. A clean stop is
+  `deploy/.print-agent.stop` (gitignored): the agent puts its children down and
+  exits 0, which ends that loop instead of fighting it.
+- `deploy/start-print.cmd` is the *visible* run of the same agent, for watching
+  a problem: it writes the stop file, waits, then runs `node print-agent.js` in
+  the window. Closing that window stops printing until the hidden one is
+  started again.
+
 ## Members page
 
 `deploy/dist/members.html` is **`/members`** — the members list on a page of its

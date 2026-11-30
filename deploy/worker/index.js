@@ -7,7 +7,7 @@
    (sign-in, profile, wallet, Zeva Gold, admin) in ./accounts.js
    ============================================================ */
 
-import { handleAccounts } from "./accounts.js";
+import { handleAccounts, resolvePrintBridge } from "./accounts.js";
 
 const SITE = "https://www.zevamandiandgrills.in";
 
@@ -120,21 +120,15 @@ function json(status, payload) {
 // reach it through the local print bridge (see printer-bridge.js):
 //   PRINT_BRIDGE_URL   e.g. https://zeva-print.example.com/print
 //   PRINT_BRIDGE_TOKEN optional shared secret, sent as x-print-token
-// Accepts either the bridge root or its /print path.
-function bridgeEndpoint(env) {
-  const raw = String(env.PRINT_BRIDGE_URL || "").trim();
-  if (!raw) return "";
-  try {
-    const url = new URL(raw);
-    if (!url.pathname || url.pathname === "/") url.pathname = "/print";
-    return url.toString();
-  } catch (error) {
-    return raw;
-  }
+// Accepts either the bridge root or its /print path, and prefers the address
+// the counter announced itself (accounts.js), because a quick tunnel changes
+// its hostname every time it starts.
+async function bridgeEndpoint(env) {
+  return resolvePrintBridge(env);
 }
 
 async function printBill(env, body) {
-  const bridge = bridgeEndpoint(env);
+  const bridge = await bridgeEndpoint(env);
   if (!bridge) {
     return { ok: false, code: 503, error: "printer bridge not configured" };
   }
@@ -226,7 +220,7 @@ export default {
 
     // GET /api/print -> is the counter printer reachable right now?
     if (url.pathname === "/api/print" && request.method === "GET") {
-      const bridge = bridgeEndpoint(env);
+      const bridge = await bridgeEndpoint(env);
       if (!bridge) return json(503, { ok: false, error: "printer bridge not configured" });
       const health = bridge.replace(/\/print\/?$/, "/health");
       try {

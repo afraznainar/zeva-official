@@ -266,6 +266,15 @@ const DB_SCHEMA = [
      created_at INTEGER NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS media_created ON media (created_at DESC)`,
+  // Where the counter's print bridge lives right now. A free Cloudflare quick
+  // tunnel gets a new address every time cloudflared starts, so the bridge
+  // announces its own URL here (POST /api/bridge/announce) instead of staff
+  // copying a new one into Sites after every reboot.
+  `CREATE TABLE IF NOT EXISTS bridge (
+     id INTEGER PRIMARY KEY,
+     url TEXT NOT NULL,
+     at INTEGER NOT NULL
+   )`,
   // Status rename: an order now waits for the counter ('pending') and leaves
   // the kitchen for 'out' — no more 'new' / 'ready'.
   `UPDATE orders SET status = 'pending' WHERE status = 'new'`,
@@ -513,6 +522,9 @@ async function schemaReady(env) {
     // The newest table: a database that already had everything else still has
     // to pick up `media` (the pictures /admin sends), so it is probed too.
     await env.DB.prepare("SELECT created_at FROM media LIMIT 1").first();
+    // `bridge` holds the counter's current tunnel address. A database that has
+    // everything else still has to create it, so it is probed as well.
+    await env.DB.prepare("SELECT url FROM bridge LIMIT 1").first();
     return true;
   } catch (error) {
     return false;
@@ -2904,21 +2916,68 @@ const STATUS_NOTICE = {
    local print bridge, because the site runs in a data centre and the
    printers sit in the restaurant (see printer-bridge.js).
 
-     PRINT_BRIDGE_URL       e.g. https://xxxx.trycloudflare.com/print
+     PRINT_BRIDGE_URL       where the bridge answered last, when it never
+                            announced (see below), e.g. https://…/print
      PRINT_BRIDGE_TOKEN     optional shared secret, sent as x-print-token
      PRINT_PRINTER          bill queue, default BILL
      PRINT_KITCHEN_PRINTER  kitchen queue, default KITCHEN */
 
-function printBridge(env) {
-  const raw = String(env.PRINT_BRIDGE_URL || "").trim();
-  if (!raw) return "";
+/* The address printing goes to. The counter's agent announces its tunnel in
+   `bridge` every time the tunnel (re)starts, because a quick tunnel is a new
+   hostname each run; the Sites secret is the fallback for a bridge that never
+   announced, which is also how this behaved before the agent existed. */
+export function bridgeAddress(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return "";
   try {
-    const url = new URL(raw);
+    const url = new URL(value);
+    const loopback = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+    if (url.protocol !== "https:" && !loopback) return "";
     if (!url.pathname || url.pathname === "/") url.pathname = "/print";
     return url.toString();
   } catch (error) {
-    return raw;
+    return "";
   }
+}
+
+export async function resolvePrintBridge(env) {
+  try {
+    const db = await database(env);
+    const row = db ? await db.prepare("SELECT url FROM bridge WHERE id = 1").first() : null;
+    const announced = bridgeAddress(row && row.url);
+    if (announced) return announced;
+  } catch (error) {
+    /* no announcement yet: fall back to the secret */
+  }
+  return bridgeAddress(env.PRINT_BRIDGE_URL);
+}
+
+/* POST /api/bridge/announce {url} — the counter's own bridge saying where it
+   is today. The print token is the whole authentication: it is the same secret
+   every print already carries, and only the machine holding it can announce. */
+export async function announceBridge(env, request) {
+  const expected = String(env.PRINT_BRIDGE_TOKEN || "");
+  if (!expected) return json(503, { error: "PRINT_BRIDGE_TOKEN is not set" });
+  if (String(request.headers.get("x-print-token") || "") !== expected) {
+    return json(401, { error: "unauthorised" });
+  }
+  let body = {};
+  try {
+    body = await request.json();
+  } catch (error) {
+    body = {};
+  }
+  const url = bridgeAddress(body && body.url);
+  if (!url) return json(400, { error: "need an https bridge url" });
+  const db = await database(env);
+  if (!db) return json(503, { error: "no database" });
+  const at = Date.now();
+  await db
+    .prepare("INSERT INTO bridge (id, url, at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET url = excluded.url, at = excluded.at")
+    .bind(url, at)
+    .run();
+  console.log("[bridge] counter announced " + url);
+  return json(200, { ok: true, url: url, at: at });
 }
 
 async function printCopy(env, order, kind) {
@@ -2929,7 +2988,7 @@ async function printCopy(env, order, kind) {
     ? String(env.PRINT_KITCHEN_PRINTER || "").trim()
     : String(env.PRINT_BILL_PRINTER || "").trim();
   const label = override || (kind === "kitchen" ? "kitchen printer" : "bill printer");
-  const bridge = printBridge(env);
+  const bridge = await resolvePrintBridge(env);
   if (!bridge) return { ok: false, kind: kind, printer: label, error: "printer bridge not configured" };
   const headers = { "content-type": "application/json" };
   if (env.PRINT_BRIDGE_TOKEN) headers["x-print-token"] = String(env.PRINT_BRIDGE_TOKEN);
@@ -2979,7 +3038,7 @@ async function printOrderCopies(env, order) {
    "Bill in Afrobilling" button on an accepted order. */
 
 async function counterBill(env, order) {
-  const bridge = printBridge(env);
+  const bridge = await resolvePrintBridge(env);
   if (!bridge) return { ok: false, error: "printer bridge not configured" };
   const url = bridge.replace(/\/print\/?$/, "/afrobilling");
   const headers = { "content-type": "application/json" };
@@ -3342,6 +3401,12 @@ export async function handleAccounts(request, env, url) {
       gold: GOLD,
       dev: env.ZEVA_DEV_LOGIN === "1"
     });
+  }
+
+  // The counter's print agent says where its tunnel is today (see
+  // announceBridge). It is not a browser route: the print token is the auth.
+  if (path === "/api/bridge/announce" && request.method === "POST") {
+    return announceBridge(env, request);
   }
 
   if (path === "/api/me") {

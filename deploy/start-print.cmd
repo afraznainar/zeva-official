@@ -1,11 +1,19 @@
 @echo off
 REM ============================================================
-REM  Zeva Mandi & Grills - counter printing
-REM  Starts the print bridge (port 8080) and exposes it through a
-REM  Cloudflare quick tunnel so the website can print bills.
+REM  Zeva Mandi & Grills - counter printing, visible run
 REM
-REM  Keep this window open while the counter is running.
-REM  Do not delete .print-token - the site uses it as the password.
+REM  Printing is automatic: the "Zeva print bridge" shortcut in this
+REM  user's Startup folder runs print-agent.vbs at logon, with no window
+REM  (scripts/install-print-agent.ps1 puts it there). The agent keeps the
+REM  bridge (port 8080) and the Cloudflare tunnel running, puts either
+REM  back if it stops, and tells the site the tunnel's current address -
+REM  so no secret has to be edited when that address changes.
+REM
+REM  Run this file only when something looks wrong and you want to watch
+REM  the log. It asks the hidden agent to stop first, then runs the same
+REM  agent here; closing this window stops printing until the next logon,
+REM  so start the hidden one again when you are done (log off and on, or
+REM  run wscript deploy\print-agent.vbs).
 REM ============================================================
 setlocal
 cd /d "%~dp0"
@@ -17,25 +25,17 @@ if not exist ".print-token" (
   node -e "console.log(require('crypto').randomBytes(24).toString('hex'))" > .print-token
 )
 
-set /p TOKEN=<.print-token
-
 if not exist ".afrobilling-key" (
   echo WARNING: .afrobilling-key is missing. Accepted website orders will
   echo still print, but no bill will be created in Afrobilling.
   echo Paste the staff API key into that file ^(one line, nothing else^).
 )
 
-echo Starting print bridge on port 8080 ...
-REM KOT is this counter's kitchen queue; the bill queue is BILL by default.
-start "Zeva print bridge" /min cmd /c "set PRINT_BRIDGE_TOKEN=%TOKEN%&&set PRINT_KITCHEN_PRINTER=KOT&&node printer-bridge.js"
+echo Stopping the hidden agent so this window can take over ...
+echo stop> ".print-agent.stop"
+timeout /t 6 /nobreak >nul
+if exist ".print-agent.stop" del /q ".print-agent.stop"
 
-timeout /t 3 /nobreak >nul
-
-echo.
-echo Starting tunnel - the https://xxxx.trycloudflare.com address appears below.
-echo If it differs from the one in the website settings, update PRINT_BRIDGE_URL
-echo to https://^<that-address^>/print in Sites - Variables.
-echo.
-"C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel --url http://localhost:8080 --no-autoupdate
+node print-agent.js
 
 endlocal

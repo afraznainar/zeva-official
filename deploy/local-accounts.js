@@ -120,6 +120,7 @@ const ACCOUNT_ROUTES = [
   "/api/gold/",
   "/api/upi/",
   "/api/notices",
+  "/api/bridge/",
   "/api/member",
   "/api/media/",
   "/api/admin/"
