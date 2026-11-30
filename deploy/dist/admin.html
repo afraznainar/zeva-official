@@ -922,6 +922,9 @@
       note.className = 'afro-note bad';
       note.textContent = 'Afrobilling bill for #' + orderId + ' was not created: ' + (afro.error || 'unknown error');
     }
+    // With no bridge at all the print alert has already said what to set up;
+    // a second alert for the same cause would only be noise.
+    if (/printer bridge not configured/i.test(afro.error || '')) return;
     window.alert('Order #' + orderId + ' is accepted, but the Afrobilling bill was not created.\n\n' +
       (afro.error || 'unknown error') +
       '\n\nFix that, then tap \u201cBill in Afrobilling\u201d on the order \u2014 it will not make a second bill.');
