@@ -715,11 +715,17 @@ and answers with the till's own bill number.
   authenticated by
   `Authorization: Bearer <POS_WALLET_KEY>` instead of a staff cookie:
   `GET /api/pos/wallet?phone=`, `POST /api/pos/wallet/redeem {phone, amount,
-  bill_no, due}` and `POST /api/pos/wallet/unredeem {bill_no}`. They reuse the
-  same once-per-bill-number redemption (`counter_redeem` / `counter_refund`), so
-  a retried checkout cannot charge the wallet twice, and the till sends the
-  bill's due amount with the request, so no bridge call is needed. The pin
-  routes above stay for a counter tablet that bills by hand.
+  bill_no, due}`, `POST /api/pos/wallet/unredeem {bill_no}` and
+  `POST /api/pos/wallet/cashback {phone, bill_no, bill_total}`. They reuse the
+  same once-per-bill-number keys (`counter_redeem` / `counter_refund`), so a
+  retried checkout cannot charge the wallet twice, and the till sends the
+  bill's due amount with the request, so no bridge call is needed.
+  **Cash back**: a bill with a member code or number on it earns 1% of the bill
+  back in Zeva Money (`POS_CASHBACK_PERCENT`, whole rupees — ₹1000 earns ₹10),
+  whether or not wallet money was spent on it. The till asks after the bill is
+  paid, and the entry is keyed to the bill number (`kind='cashback'`, reference
+  = bill number), so a retried checkout credits once. The pin routes above stay
+  for a counter tablet that bills by hand.
   **Setup**: `POS_WALLET_KEY` is a Worker secret on this site (Sites → Secrets)
   and must hold the same value as `ZEVA_WALLET_KEY` in AfroBilling's
   `apps/backend/.env`. With no key set, every `/api/pos/*` route answers 401.

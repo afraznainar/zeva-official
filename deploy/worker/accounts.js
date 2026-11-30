@@ -3730,7 +3730,9 @@ export async function adminGoldSet(env, body) {
 
      GET  /api/pos/wallet?phone=            who is it, what is on the wallet
      POST /api/pos/wallet/redeem            { phone, amount, bill_no, due }
-     POST /api/pos/wallet/unredeem          { bill_no } — the bill was voided */
+     POST /api/pos/wallet/unredeem          { bill_no } — the bill was voided
+     POST /api/pos/wallet/cashback          { phone, bill_no, bill_total }
+                                            — 1% of a paid bill, into the wallet */
 
 function posWalletKey(env) {
   return String(env.POS_WALLET_KEY || "").trim();
@@ -3776,6 +3778,76 @@ async function posWalletRedeem(env, body) {
   });
 }
 
+// Every settled bill earns Zeva Money back: 1% of what the bill came to, in
+// whole rupees (a ₹1000 bill earns ₹10). The till asks for it once the bill is
+// paid, whether or not the guest also spent wallet money on it. Keyed to the
+// bill number through the wallet's (reference, kind) index, so a retried
+// checkout can never credit the same bill twice.
+const POS_CASHBACK_PERCENT = 1;
+
+async function posWalletCashback(env, body) {
+  const db = await database(env);
+  if (!db) return json(503, { error: "accounts are not configured" });
+  const bill = billNo(body && body.bill_no);
+  if (!bill) return json(400, { error: "bill_no is required" });
+  const total = Number((body && body.bill_total) || 0);
+  if (!Number.isFinite(total) || total <= 0) {
+    return json(400, { error: "bill_total must be more than zero" });
+  }
+  const user = await findMember(env, db, body && body.phone);
+  if (!user) return json(404, { error: "No Zeva Money member with that number or code." });
+
+  const earned = Math.min(
+    WALLET_ENTRY_MAX,
+    Math.floor((total * POS_CASHBACK_PERCENT) / 100)
+  );
+  const balanceBefore = await walletBalance(env, user.id);
+  if (!(earned > 0)) {
+    return json(200, {
+      ok: true,
+      credited: 0,
+      duplicate: false,
+      balance: balanceBefore,
+      member: { id: user.id, name: String(user.name || "Member"), phone: String(user.phone || "") }
+    });
+  }
+
+  const note =
+    "Zeva Money cash back \u00b7 " +
+    POS_CASHBACK_PERCENT +
+    "% of bill " +
+    bill +
+    " (" +
+    rupees(total) +
+    ")";
+  const written = await db
+    .prepare(
+      "INSERT OR IGNORE INTO wallet (user_id, amount, kind, order_id, reference, note, created_at) " +
+        "VALUES (?, ?, 'cashback', NULL, ?, ?, ?)"
+    )
+    .bind(user.id, earned, bill, note, Date.now())
+    .run();
+  const duplicate = !(written && written.meta && written.meta.changes > 0);
+  const balance = await walletBalance(env, user.id);
+
+  // In the app only — no WhatsApp message, so a small credit costs nothing.
+  if (!duplicate) {
+    await pushNotice(env, {
+      user_id: user.id,
+      title: rupees(earned) + " Zeva Money cash back",
+      body: "Your bill of " + rupees(total) + " earned " + rupees(earned) + ". New balance: " + rupees(balance) + "."
+    });
+  }
+
+  return json(200, {
+    ok: true,
+    credited: duplicate ? 0 : earned,
+    duplicate: duplicate,
+    balance: balance,
+    member: { id: user.id, name: String(user.name || "Member"), phone: String(user.phone || "") }
+  });
+}
+
 export async function handleAccounts(request, env, url) {
   const path = url.pathname;
 
@@ -3813,6 +3885,11 @@ export async function handleAccounts(request, env, url) {
   if (path === "/api/pos/wallet/redeem" && request.method === "POST") {
     if (!posAuthorized(request, env)) return json(401, { error: "bad till key" });
     return posWalletRedeem(env, await readJson(request));
+  }
+
+  if (path === "/api/pos/wallet/cashback" && request.method === "POST") {
+    if (!posAuthorized(request, env)) return json(401, { error: "bad till key" });
+    return posWalletCashback(env, await request.json().catch(() => ({})));
   }
 
   if (path === "/api/pos/wallet/unredeem" && request.method === "POST") {
