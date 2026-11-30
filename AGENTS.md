@@ -838,7 +838,7 @@ says so.
 `best-mandi-mangalore.html` (header, footer, inline CSS), because the site has no
 build step and a hand-copied CSS block drifts. Re-run it after editing the
 script; it also inserts the two footer links on every page that carries the
-shared footer. `node .tools/check-seo-pages.mjs` parses every JSON-LD block on
+shared footer. `node scripts/check-seo-pages.mjs` parses every JSON-LD block on
 the four pages and checks the canonical, `<title>` and footer links.
 
 `deploy/dist/llms.txt` is the file answer engines are pointed at
