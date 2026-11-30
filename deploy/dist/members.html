@@ -155,6 +155,16 @@
   .row2 { display: flex; gap: 8px; }
   .row2 .field { flex: 1; min-width: 0; }
   @media (max-width: 420px) { .row2 { flex-direction: column; } }
+
+  /* ---------- redeem at the bill ---------- */
+  .till { border: 1px solid var(--line); border-radius: 14px; background: var(--ink-900); padding: 14px; margin: 0 0 14px; }
+  .till h2 { margin: 0 0 4px; font-family: var(--display); font-size: 20px; font-weight: 500; }
+  .till .lead { margin: 0 0 12px; font-size: 12px; color: var(--text-3); line-height: 1.55; }
+  .till .facts { margin: 12px 0 10px; }
+  .till .say { font-size: 12px; color: var(--text-2); min-height: 16px; margin-top: 8px; }
+  .till .say.good { color: var(--good); }
+  .till .say.bad { color: var(--bad); }
+  .till .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -189,6 +199,32 @@
   <div class="wrap">
     <h1 class="title">Members</h1>
     <p class="subtitle">Tap a member for their stamp, a message or money into Zeva Money.</p>
+
+    <section class="till">
+      <h2>Redeem at the bill</h2>
+      <p class="lead">A walk-in gives their number and the Afrobilling bill they are paying. Their Zeva Money comes off that bill \u2014 once per bill number, so a second tap takes nothing twice.</p>
+      <div class="row2">
+        <label class="field"><span>Afrobilling bill no.</span>
+          <input id="till-bill" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. 20261130-0012">
+        </label>
+        <label class="field"><span>Member's WhatsApp number</span>
+          <input id="till-phone" type="tel" inputmode="numeric" autocomplete="off" placeholder="10-digit number">
+        </label>
+      </div>
+      <div class="acts"><button class="primary" type="button" id="till-check">Find the member</button></div>
+      <div class="say" id="till-say">Nothing is taken until you tap Redeem.</div>
+      <div id="till-card" hidden>
+        <div class="facts" id="till-facts"></div>
+        <label class="field"><span>Rupees off this bill</span>
+          <input id="till-amount" type="number" inputmode="decimal" step="any" placeholder="e.g. 240">
+        </label>
+        <div class="acts">
+          <button class="primary" type="button" id="till-redeem">Redeem</button>
+          <button type="button" id="till-undo" hidden>Put it back</button>
+          <button type="button" id="till-copy" hidden>Copy the discount line</button>
+        </div>
+      </div>
+    </section>
 
     <div class="stats" id="counts"></div>
 
@@ -587,6 +623,178 @@
         load();
       })
       .catch(function () { prize.disabled = false; });
+  });
+
+  /* ---------------- redeem at the bill ---------------- */
+  // The member is matched on the number they give; the money is taken against
+  // the Afrobilling bill number, and the server refuses the same bill twice.
+  // The last step is the till's own discount field, so the screen says the
+  // exact figure to type there instead of pretending it was applied.
+  var till = { member: null, billNo: '', applied: 0 };
+
+  function tillSay(text, tone) { say($('till-say'), text, tone); }
+
+  function tillCard(show) { $('till-card').hidden = !show; }
+
+  function tillActions(state) {
+    $('till-redeem').hidden = state !== 'ready';
+    $('till-undo').hidden = state !== 'done';
+    $('till-copy').hidden = state !== 'done';
+  }
+
+  function copyDiscount() {
+    var line = 'Zeva Money ' + rupee(till.applied) + ' (bill ' + till.billNo + ')';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(line).then(function () {
+        tillSay('Copied \u201c' + line + '\u201d \u2014 paste it into the discount note in Afrobilling.', 'good');
+      }).catch(function () { tillSay(line, ''); });
+      return;
+    }
+    tillSay(line, '');
+  }
+
+  function tillLookup() {
+    var bill = $('till-bill').value.trim();
+    var phone = $('till-phone').value.trim();
+    if (!bill) { $('till-bill').focus(); tillSay('Type the bill number from Afrobilling.', 'bad'); return; }
+    if (digits(phone).length < 10) { $('till-phone').focus(); tillSay('Type the member\u2019s 10-digit number.', 'bad'); return; }
+
+    var btn = $('till-check');
+    btn.disabled = true;
+    tillSay('Looking them up\u2026');
+    fetch('/api/admin/wallet?phone=' + encodeURIComponent(phone) + '&bill_no=' + encodeURIComponent(bill), {
+      headers: { accept: 'application/json' }, cache: 'no-store'
+    })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        btn.disabled = false;
+        if (!res.ok) { tillCard(false); tillSay((res.d && res.d.error) || 'Could not look that up.', 'bad'); return; }
+        var d = res.d || {};
+        var m = d.member || {};
+        var billInfo = d.bill || null;
+        var redeemed = d.redeemed || null;
+        till.member = m;
+        till.billNo = bill;
+        tillCard(true);
+
+        var due = billInfo && billInfo.found ? (billInfo.due != null ? billInfo.due : billInfo.total) : null;
+        $('till-facts').innerHTML =
+          '<div class="fact"><b>' + esc(m.name || 'Member') + '</b><span>member</span></div>' +
+          '<div class="fact"><b>' + rupee(m.balance) + '</b><span>Zeva Money</span></div>' +
+          '<div class="fact"><b>' + (due == null ? '\u2014' : rupee(due)) + '</b><span>' + (due == null ? 'bill not checked' : 'due on the bill') + '</span></div>';
+
+        if (d.refunded) {
+          till.applied = 0;
+          tillActions('none');
+          $('till-amount').value = '';
+          tillSay('Bill ' + bill + ' had its Zeva Money put back already. If the bill was re-made, use the new bill number.', 'bad');
+          return;
+        }
+
+        if (redeemed) {
+          till.applied = Number(redeemed.amount || 0);
+          tillActions('done');
+          $('till-amount').value = '';
+          tillSay('Already ' + rupee(till.applied) + ' of their Zeva Money is on bill ' + bill + '. Put it back if that bill was cancelled.', 'good');
+          return;
+        }
+
+        tillActions('ready');
+        var room = Math.min(Number(m.balance || 0), due == null ? Number(m.balance || 0) : Number(due));
+        $('till-amount').value = room > 0 ? String(Math.round(room * 100) / 100) : '';
+        if (!Number(m.balance || 0)) {
+          tillSay('Nothing in Zeva Money for this number yet.', 'bad');
+          return;
+        }
+        if (billInfo && billInfo.checked === false) {
+          tillSay('The till could not be asked (' + (billInfo.error || 'no answer') + '), so check the bill yourself. Up to ' + rupee(m.balance) + ' can come off it.', 'bad');
+          return;
+        }
+        tillSay(due == null
+          ? 'Up to ' + rupee(m.balance) + ' can come off this bill.'
+          : 'That bill still owes ' + rupee(due) + ' \u00b7 ' + rupee(m.balance) + ' in their wallet.', '');
+      })
+      .catch(function () {
+        btn.disabled = false;
+        tillSay('Could not reach the server.', 'bad');
+      });
+  }
+
+  function tillRedeem() {
+    var amount = Number($('till-amount').value);
+    if (!amount || amount <= 0) { $('till-amount').focus(); tillSay('Enter how many rupees to take off the bill.', 'bad'); return; }
+    if (!window.confirm('Take ' + rupee(amount) + ' of Zeva Money off bill ' + till.billNo + '?')) return;
+
+    var btn = $('till-redeem');
+    btn.disabled = true;
+    tillSay('Redeeming\u2026');
+    fetch('/api/admin/wallet/redeem', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ phone: $('till-phone').value.trim(), bill_no: till.billNo, amount: amount })
+    })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        btn.disabled = false;
+        if (!res.ok) { tillSay((res.d && res.d.error) || 'Could not redeem that.', 'bad'); return; }
+        var d = res.d || {};
+        till.applied = Number(d.amount || 0);
+        tillActions('done');
+        $('till-amount').value = '';
+        if (d.capped) {
+          tillSay('Took ' + rupee(till.applied) + ' (less than the ' + rupee(d.requested) + ' typed) \u00b7 balance ' + rupee(d.balance) +
+            '. Put ' + rupee(till.applied) + ' as the discount on bill ' + till.billNo + ' in Afrobilling.', 'good');
+        } else {
+          tillSay('Took ' + rupee(till.applied) + ' off bill ' + till.billNo + ' \u00b7 balance ' + rupee(d.balance) +
+            '. Now put ' + rupee(till.applied) + ' as the discount on that bill in Afrobilling.', 'good');
+        }
+        load();
+      })
+      .catch(function () {
+        btn.disabled = false;
+        tillSay('Could not reach the server.', 'bad');
+      });
+  }
+
+  function tillUndo() {
+    if (!till.billNo) return;
+    if (!window.confirm('Put ' + rupee(till.applied) + ' back into their Zeva Money?')) return;
+    var btn = $('till-undo');
+    btn.disabled = true;
+    tillSay('Putting it back\u2026');
+    fetch('/api/admin/wallet/unredeem', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ bill_no: till.billNo })
+    })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        btn.disabled = false;
+        if (!res.ok) { tillSay((res.d && res.d.error) || 'Could not put that back.', 'bad'); return; }
+        var d = res.d || {};
+        tillActions('ready');
+        till.applied = 0;
+        $('till-amount').value = String(Math.round(Number(d.amount || 0) * 100) / 100);
+        tillSay(rupee(d.amount) + ' back in their wallet \u00b7 balance ' + rupee(d.balance) + '. Take the discount off that bill in Afrobilling.', 'good');
+        load();
+      })
+      .catch(function () {
+        btn.disabled = false;
+        tillSay('Could not reach the server.', 'bad');
+      });
+  }
+
+  $('till-check').addEventListener('click', tillLookup);
+  $('till-redeem').addEventListener('click', tillRedeem);
+  $('till-undo').addEventListener('click', tillUndo);
+  $('till-copy').addEventListener('click', copyDiscount);
+  ['till-bill', 'till-phone'].forEach(function (id) {
+    $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); tillLookup(); } });
+  });
+  // A changed bill or number is a different redemption: the old answer's
+  // Redeem button must not survive it and take money off the wrong bill.
+  ['till-bill', 'till-phone'].forEach(function (id) {
+    $(id).addEventListener('input', function () { tillCard(false); });
   });
 
   /* ---------------- boot ---------------- */

@@ -129,6 +129,24 @@ const server = http.createServer(async function (req, res) {
     return;
   }
 
+  // "Is this bill open, and what does it still owe?" The Worker cannot reach
+  // Afrobilling, so /members asks through here before taking a member's Zeva
+  // Money off a bill. Read-only: nothing here changes the till.
+  if (path === "/afrobilling/verify" && req.method === "POST") {
+    if (!authorised(req, url)) { reply(res, 401, { ok: false, error: "unauthorised" }); return; }
+    let body = null;
+    try {
+      body = JSON.parse((await readBody(req)) || "{}");
+    } catch (error) {
+      reply(res, 400, { ok: false, error: "bad json" });
+      return;
+    }
+    const result = await afrobilling.findBill(body && (body.billNo || body.number || body.id));
+    if (!result.ok) console.warn("[bridge] afrobilling verify failed:", result.error);
+    reply(res, result.ok ? 200 : 502, result);
+    return;
+  }
+
   if (path === "/print" && req.method === "POST") {
     if (!authorised(req, url)) { reply(res, 401, { ok: false, error: "unauthorised" }); return; }
     let raw;

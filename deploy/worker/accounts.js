@@ -156,6 +156,7 @@ const DB_SCHEMA = [
      amount REAL NOT NULL,
      kind TEXT NOT NULL,
      order_id TEXT,
+     reference TEXT,
      note TEXT,
      created_at INTEGER NOT NULL
    )`,
@@ -344,6 +345,36 @@ async function ensureReservationColumns(env) {
   await reservationColumnsPromise;
 }
 
+/* The counter takes Zeva Money off a walk-in bill, and the Afrobilling bill
+   number is what stops the same bill being debited twice. The column and its
+   one-per-bill index arrived after the wallet already had rows, so both are
+   added on demand; the index is partial because stamp, cashback and credit rows
+   carry no reference and must not be covered by the rule. */
+let walletColumnsPromise = null;
+
+async function ensureWalletColumns(env) {
+  if (!walletColumnsPromise) {
+    walletColumnsPromise = (async function () {
+      await env.DB.prepare("ALTER TABLE wallet ADD COLUMN reference TEXT")
+        .run()
+        .catch(function () {
+          /* already there */
+        });
+      await env.DB.prepare(
+        "CREATE UNIQUE INDEX IF NOT EXISTS wallet_bill ON wallet (reference, kind) WHERE reference IS NOT NULL"
+      )
+        .run()
+        .catch(function (error) {
+          // The redeem statement carries its own NOT EXISTS guard, so a missing
+          // index costs a little safety margin, not correctness. It is still
+          // said out loud instead of being swallowed.
+          console.warn("[db] wallet bill index: " + String((error && error.message) || error).slice(0, 120));
+        });
+    })();
+  }
+  await walletColumnsPromise;
+}
+
 async function ensureOrderColumns(env) {
   if (!orderColumnsPromise) {
     orderColumnsPromise = (async function () {
@@ -518,6 +549,7 @@ async function schemaReady(env) {
     await env.DB.prepare("SELECT address FROM users LIMIT 1").first();
     await env.DB.prepare("SELECT upi_seq FROM orders LIMIT 1").first();
     await env.DB.prepare("SELECT wallet_redeemed FROM orders LIMIT 1").first();
+    await env.DB.prepare("SELECT reference FROM wallet LIMIT 1").first();
     await env.DB.prepare("SELECT arrived_at FROM reservations LIMIT 1").first();
     // The newest table: a database that already had everything else still has
     // to pick up `media` (the pictures /admin sends), so it is probed too.
@@ -545,6 +577,7 @@ export async function database(env) {
       }
       await ensureUserColumns(env);
       await ensureOrderColumns(env);
+      await ensureWalletColumns(env);
       await ensureReservationColumns(env);
     })();
     schemaPromise = boot;
@@ -2164,6 +2197,280 @@ export async function adminWalletCredit(env, body) {
   return json(200, { ok: true, user: publicUser(user), amount: amount, balance: balance, note: note });
 }
 
+/* ------------------------------------------------------------
+   Zeva Money at the counter, against an Afrobilling bill
+   ------------------------------------------------------------
+   A walk-in gives their number and the bill they are paying. /members (the
+   short staff pin) asks this Worker for the member behind that number, and
+   redeems what the bill needs against it. The wallet is debited here, once per
+   bill number — the reference column plus the unique index and the NOT EXISTS
+   inside the insert are what make a second tap harmless.
+
+   The till runs on the counter computer and its MCP surface has no discount
+   call, so the Worker asks it (through the print bridge) whether that bill
+   exists and what it still owes, caps the redemption to that, and stops there:
+   knocking the amount off inside Afrobilling stays a tap on staff's own screen,
+   and the screen says the exact figure to type.
+
+     GET  /api/admin/wallet?phone=&bill_no=   who is it, what is on the wallet
+     POST /api/admin/wallet/redeem            { phone | user_id, amount, bill_no }
+     POST /api/admin/wallet/unredeem          { bill_no } — a cancelled bill */
+
+function billNo(value) {
+  return String(value || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .slice(0, 40);
+}
+
+// The member behind a typed number, whether it was written 9845…, 09845…,
+// +91 9845… or 919845…. `users.phone` holds the country code (normalizePhone),
+// so the last ten digits are what both spellings have in common.
+async function findMemberByPhone(env, db, raw) {
+  const value = String(raw || "").trim();
+  if (!value) return null;
+  const normalized = normalizePhone(env, value);
+  if (normalized) {
+    const exact = await db.prepare("SELECT * FROM users WHERE phone = ?").bind(normalized).first();
+    if (exact) return exact;
+  }
+  const digits = value.replace(/\D/g, "");
+  const tail = digits.slice(-10);
+  if (tail.length < 10) return null;
+  return (
+    (await db.prepare("SELECT * FROM users WHERE phone LIKE ? ORDER BY created_at DESC LIMIT 1").bind("%" + tail).first()) ||
+    null
+  );
+}
+
+// One bill on the till, asked through the bridge. `checked` says whether the
+// till actually answered: a bridge or till that is down must not stop staff
+// from taking a member's money off a bill they can see in front of them.
+async function counterBillLookup(env, number) {
+  const wanted = billNo(number);
+  if (!wanted) return { checked: false, found: false, error: "no bill number" };
+  const bridge = await resolvePrintBridge(env);
+  if (!bridge) return { checked: false, found: false, error: "the counter's bridge is not connected" };
+  const url = bridge.replace(/\/print\/?$/, "/afrobilling/verify");
+  const headers = { "content-type": "application/json" };
+  if (env.PRINT_BRIDGE_TOKEN) headers["x-print-token"] = String(env.PRINT_BRIDGE_TOKEN);
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: headers,
+      body: JSON.stringify({ billNo: wanted })
+    });
+    const data = await response.json().catch(function () { return {}; });
+    if (!response.ok || !(data && data.ok)) {
+      return { checked: false, found: false, error: (data && data.error) || "Afrobilling bridge error " + response.status };
+    }
+    const bill = data.bill || null;
+    return {
+      checked: true,
+      found: Boolean(data.found),
+      number: String((bill && bill.number) || wanted),
+      total: bill && typeof bill.total === "number" ? bill.total : null,
+      due: bill && typeof bill.due === "number" ? bill.due : null,
+      status: String((bill && bill.status) || "")
+    };
+  } catch (error) {
+    return { checked: false, found: false, error: "Afrobilling unreachable: " + error.message };
+  }
+}
+
+export async function adminWalletLookup(env, url) {
+  const db = await database(env);
+  if (!db) return json(503, { error: "accounts are not configured" });
+  const user = await findMemberByPhone(env, db, url.searchParams.get("phone"));
+  if (!user) {
+    return json(404, { error: "No member with that number. They sign up with WhatsApp first." });
+  }
+  const balance = await walletBalance(env, user.id);
+  const entries = await db
+    .prepare(
+      "SELECT amount, kind, note, reference, created_at FROM wallet WHERE user_id = ? ORDER BY created_at DESC LIMIT 8"
+    )
+    .bind(user.id)
+    .all();
+  const number = billNo(url.searchParams.get("bill_no"));
+  const bill = number ? await counterBillLookup(env, number) : null;
+  const redeemed = number
+    ? await db
+        .prepare("SELECT amount, created_at FROM wallet WHERE reference = ? AND kind = 'counter_redeem'")
+        .bind(number)
+        .first()
+    : null;
+  // A bill whose money was put back is closed: the redeem row is still there
+  // (it is the history), and the refund is what says it no longer counts.
+  const refunded = number
+    ? await db
+        .prepare("SELECT id FROM wallet WHERE reference = ? AND kind = 'counter_refund'")
+        .bind(number)
+        .first()
+    : null;
+  return json(200, {
+    ok: true,
+    member: {
+      id: user.id,
+      name: String(user.name || "Member"),
+      phone: String(user.phone || ""),
+      balance: balance
+    },
+    entries: (entries.results || []).map(function (row) {
+      return {
+        amount: Number(row.amount || 0),
+        kind: row.kind,
+        note: row.note || "",
+        reference: row.reference || "",
+        at: row.created_at
+      };
+    }),
+    bill: bill,
+    redeemed:
+      redeemed && !refunded ? { amount: Math.abs(Number(redeemed.amount || 0)), at: redeemed.created_at } : null,
+    refunded: Boolean(refunded)
+  });
+}
+
+// Takes Zeva Money off one Afrobilling bill. The amount is the customer's own
+// money, so it is capped by the live balance, by what the bill still owes (when
+// the till answered) and by WALLET_ENTRY_MAX — never by the figure typed.
+export async function adminWalletRedeem(env, body) {
+  const db = await database(env);
+  if (!db) return json(503, { error: "accounts are not configured" });
+  const number = billNo(body && body.bill_no);
+  if (!number) return json(400, { error: "Enter the Afrobilling bill number first." });
+  const requested = Math.round(Number((body && body.amount) || 0) * 100) / 100;
+  if (!Number.isFinite(requested) || requested <= 0) {
+    return json(400, { error: "Enter how many rupees to take off the bill." });
+  }
+  if (requested > WALLET_ENTRY_MAX) {
+    return json(400, { error: "One redemption is capped at " + rupees(WALLET_ENTRY_MAX) + "." });
+  }
+
+  const user = await findMemberByPhone(env, db, (body && body.phone) || "");
+  if (!user) {
+    return json(404, { error: "No member with that number. They sign up with WhatsApp first." });
+  }
+
+  const known = await db
+    .prepare("SELECT amount, created_at FROM wallet WHERE reference = ? AND kind = 'counter_redeem'")
+    .bind(number)
+    .first();
+  if (known) {
+    const back = await db
+      .prepare("SELECT id FROM wallet WHERE reference = ? AND kind = 'counter_refund'")
+      .bind(number)
+      .first();
+    if (back) {
+      return json(409, {
+        error:
+          "Bill " + number + " had its Zeva Money put back already. If the bill was re-made, use the new bill number."
+      });
+    }
+    return json(200, {
+      ok: true,
+      duplicate: true,
+      amount: Math.abs(Number(known.amount || 0)),
+      balance: await walletBalance(env, user.id),
+      bill_no: number,
+      message: "Bill " + number + " already has Zeva Money on it — nothing was taken twice."
+    });
+  }
+
+  const bill = await counterBillLookup(env, number);
+  if (bill.checked && !bill.found) {
+    return json(404, {
+      error: "Afrobilling has no open bill " + number + ". Check the bill number, and that the bill is still open."
+    });
+  }
+  let cap = Math.min(requested, WALLET_ENTRY_MAX);
+  if (bill.found && bill.due != null) cap = Math.min(cap, Math.max(bill.due, 0));
+  if (cap <= 0) {
+    return json(400, { error: "Bill " + number + " is already settled in Afrobilling — nothing left to take off." });
+  }
+
+  const live = "COALESCE((SELECT SUM(w.amount) FROM wallet w WHERE w.user_id = ?), 0)";
+  const note = "Zeva Money at the bill \u00b7 " + number;
+  const now = Date.now();
+  await db
+    .prepare(
+      "INSERT OR IGNORE INTO wallet (user_id, amount, kind, order_id, reference, note, created_at) " +
+        "SELECT ?, -MIN(?, MAX(" + live + ", 0)), 'counter_redeem', NULL, ?, ?, ? " +
+        "WHERE MIN(?, MAX(" + live + ", 0)) > 0 " +
+        "AND NOT EXISTS (SELECT 1 FROM wallet WHERE reference = ? AND kind = 'counter_redeem')"
+    )
+    .bind(user.id, cap, user.id, number, note, now, cap, user.id, number)
+    .run();
+
+  const applied = await db
+    .prepare("SELECT amount FROM wallet WHERE reference = ? AND kind = 'counter_redeem'")
+    .bind(number)
+    .first();
+  const amount = Math.abs(Number((applied && applied.amount) || 0));
+  if (!amount) {
+    return json(400, { error: String(user.name || "This member") + " has nothing in Zeva Money to redeem." });
+  }
+
+  const balance = await walletBalance(env, user.id);
+  await pushNotice(env, {
+    user_id: user.id,
+    title: rupees(amount) + " of Zeva Money used",
+    body:
+      "Taken off your bill at Zeva (" + number + "). Balance: " + rupees(balance) + "."
+  });
+
+  return json(200, {
+    ok: true,
+    amount: amount,
+    requested: requested,
+    capped: amount < requested,
+    balance: balance,
+    bill_no: number,
+    bill: bill,
+    member: { name: String(user.name || "Member"), phone: String(user.phone || "") },
+    message:
+      "Took " + rupees(amount) + " off bill " + number + ". Put " + rupees(amount) +
+      " as the discount on that bill in Afrobilling."
+  });
+}
+
+// A bill that was cancelled or keyed wrong gives the money back, once. The
+// refund row carries the same bill number, so the unique index (bill number,
+// kind) is what stops a second tap from paying twice.
+export async function adminWalletUnredeem(env, body) {
+  const db = await database(env);
+  if (!db) return json(503, { error: "accounts are not configured" });
+  const number = billNo(body && body.bill_no);
+  if (!number) return json(400, { error: "which bill number?" });
+  const spend = await db
+    .prepare("SELECT user_id, amount FROM wallet WHERE reference = ? AND kind = 'counter_redeem'")
+    .bind(number)
+    .first();
+  if (!spend) return json(404, { error: "No Zeva Money was taken off bill " + number + "." });
+  const back = await db
+    .prepare("SELECT id FROM wallet WHERE reference = ? AND kind = 'counter_refund'")
+    .bind(number)
+    .first();
+  if (back) return json(409, { error: "Bill " + number + " was already put back once." });
+
+  const amount = Math.abs(Number(spend.amount || 0));
+  await db
+    .prepare(
+      "INSERT OR IGNORE INTO wallet (user_id, amount, kind, order_id, reference, note, created_at) " +
+        "VALUES (?, ?, 'counter_refund', NULL, ?, ?, ?)"
+    )
+    .bind(spend.user_id, amount, number, "Zeva Money put back \u00b7 " + number, Date.now())
+    .run();
+  const balance = await walletBalance(env, spend.user_id);
+  await pushNotice(env, {
+    user_id: spend.user_id,
+    title: rupees(amount) + " back in Zeva Money",
+    body: "Bill " + number + " was put back. Balance: " + rupees(balance) + "."
+  });
+  return json(200, { ok: true, amount: amount, balance: balance, bill_no: number });
+}
+
 // POST /api/admin/consume-code — the member types their code at the counter.
 // That one typed entry is one stamped visit, the same as a Mark-visit tap.
 export async function adminConsumeCode(env, body) {
@@ -2809,6 +3116,8 @@ const MEMBER_PAGE_ROUTES = [
   "/api/admin/members",
   "/api/admin/visit",
   "/api/admin/wallet",
+  "/api/admin/wallet/redeem",
+  "/api/admin/wallet/unredeem",
   "/api/admin/notify",
   "/api/admin/spin"
 ];
@@ -3617,9 +3926,20 @@ export async function handleAccounts(request, env, url) {
       if (!sameOrigin(request, env)) return json(403, { error: "cross-origin request" });
       return adminConsumeCode(env, await readJson(request));
     }
+    if (path === "/api/admin/wallet" && request.method === "GET") {
+      return adminWalletLookup(env, url);
+    }
     if (path === "/api/admin/wallet" && request.method === "POST") {
       if (!sameOrigin(request, env)) return json(403, { error: "cross-origin request" });
       return adminWalletCredit(env, await readJson(request));
+    }
+    if (path === "/api/admin/wallet/redeem" && request.method === "POST") {
+      if (!sameOrigin(request, env)) return json(403, { error: "cross-origin request" });
+      return adminWalletRedeem(env, await readJson(request));
+    }
+    if (path === "/api/admin/wallet/unredeem" && request.method === "POST") {
+      if (!sameOrigin(request, env)) return json(403, { error: "cross-origin request" });
+      return adminWalletUnredeem(env, await readJson(request));
     }
     if (path === "/api/admin/gold" && request.method === "GET") return adminGoldList(env);
     if (path === "/api/admin/gold" && request.method === "POST") {

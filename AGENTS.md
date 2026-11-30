@@ -311,6 +311,9 @@ Customer accounts, orders, wallet and Gold live in the Worker module
   same time, because the next order's discount is that order's own choice. A
   409 (a retry of an order that already landed) carries no body, so the menu
   re-reads `/api/me` instead.
+  **The counter can also take it off a walk-in bill** — by the member's number,
+  against the Afrobilling bill number, once per bill; see the Afrobilling
+  section.
   **The counter can pay in by hand**: `POST /api/admin/wallet {phone | user_id,
   amount, note}` (the **Zeva Money** box on `/admin`) writes one `kind =
   'credit'` row, optionally negative to take a wrong credit back, capped at
@@ -673,9 +676,35 @@ and answers with the till's own bill number.
   name wins, then the item containing every word of the line, with the price
   settling a tie. Every priced line on `/menu` maps today. A line with no match
   fails the bill and names the dish — a bill missing a dish is worse than none.
-- The bill's notes carry `Zeva web order #<id>`, cash or the UPI state, and any
-  Zeva Money spent. Settling and voiding stay in Afrobilling; the site never
-  touches money there.
+- The bill's notes carry `Zeva web order #<id>`, the customer's phone (the number
+  the wallet is matched on, present for a pickup too), cash or the UPI state, and
+  any Zeva Money already spent online. Settling and voiding stay in Afrobilling;
+  the site never touches money there.
+- **Zeva Money off a walk-in bill** (30 Nov 2026). The customer gives their
+  number; staff open `/members` (the short pin, so a counter tablet can), type
+  the Afrobilling bill number and the number, and tap **Find the member**. Three
+  endpoints do the work, all on the members pin:
+  `GET /api/admin/wallet?phone=&bill_no=` returns the member, the balance, the
+  last wallet rows, whether that bill already carries Zeva Money, and — through
+  the bridge — what the bill still owes (`POST /afrobilling/verify` on
+  `printer-bridge.js` → `findBill` in `afrobilling.js`, matched on order number,
+  bill number or id among the open orders). `POST /api/admin/wallet/redeem`
+  debits the wallet **once per bill number**: the `wallet.reference` column and
+  its partial unique index `(reference, kind)` plus an
+  `INSERT OR IGNORE … WHERE NOT EXISTS` are what make a second tap harmless, and
+  the amount is capped by the live balance, by the bill's due amount and by
+  `WALLET_ENTRY_MAX`. It writes one `kind = 'counter_redeem'` row and an in-app
+  notice. `POST /api/admin/wallet/unredeem` writes the matching
+  `kind = 'counter_refund'` row once, and that bill number stays closed after it
+  (a re-made bill has a new number).
+  **The last tap is Afrobilling's own discount field, and it has to be.** The
+  till's MCP surface (41 tools) has no discount, coupon-create, customer or
+  payment call, so nothing here can put the amount onto the bill itself — the
+  screen says the exact figure to type, offers it as a copyable line, and the
+  redemption is recorded against that bill number regardless. A bill that is not
+  open is refused before anything is debited; a till that cannot be asked
+  (bridge down, Afrobilling closed) does not block the desk — the screen says
+  `bill not checked` and the cap falls back to the wallet balance.
 - **Setup, on the counter computer.** The staff API key goes in
   `deploy/.afrobilling-key` (one line, gitignored; `start-print.cmd` warns when
   it is missing). `AFROBILLING_KEY` in the environment beats the file, and

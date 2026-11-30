@@ -253,9 +253,14 @@ function writeLedger(ledger) {
 
 function noteFor(order) {
   const bits = ["Zeva web order #" + (order.id || "?")];
+  // The number is what a member's Zeva Money is matched on, so the till's own
+  // bill carries it even for a pickup.
+  if (order.phone) bits.push("Phone " + String(order.phone).slice(0, 20));
   if (order.payment === "upi") bits.push(order.upi_status === "paid" ? "UPI paid" : "UPI not confirmed");
   else bits.push("Cash");
-  if (Number(order.wallet_redeemed || 0) > 0) bits.push("Zeva Money -Rs." + Number(order.wallet_redeemed).toFixed(2));
+  if (Number(order.wallet_redeemed || 0) > 0) {
+    bits.push("Zeva Money Rs." + Number(order.wallet_redeemed).toFixed(2) + " already taken online");
+  }
   if (order.note) bits.push("Note: " + String(order.note).slice(0, 140));
   return bits.join(" | ").slice(0, 240);
 }
@@ -304,6 +309,69 @@ function billFacts(answer) {
     number: String(order.orderNumber || order.billNumber || ""),
     total: isFinite(total) ? Math.round(total * 100) / 100 : null,
     net: isFinite(total) ? Math.round((total - (isFinite(tax) ? tax : 0)) * 100) / 100 : null
+  };
+}
+
+// How much of a bill is already paid, whatever shape the till reports payments
+// in. Used only to cap a redemption, so an unknown shape reads as nothing paid
+// rather than as an error.
+function paidOf(answer) {
+  const order = answer && answer.order && typeof answer.order === "object" ? answer.order : answer || {};
+  const direct = Number(order.paidAmount != null ? order.paidAmount : order.amountPaid);
+  if (isFinite(direct)) return Math.round(direct * 100) / 100;
+  const payments = Array.isArray(order.payments) ? order.payments : [];
+  const sum = payments.reduce(function (total, payment) {
+    const value = Number(payment && (payment.amount != null ? payment.amount : payment.payingAmount));
+    return total + (isFinite(value) ? value : 0);
+  }, 0);
+  return Math.round(sum * 100) / 100;
+}
+
+// One bill on the till, by the number the counter reads out. The MCP surface has
+// no "find one order" call, so the open orders are listed and the number is
+// matched against what the till calls it. A bill that is not OPEN is not found
+// here — which is what staff want to hear before taking money off it.
+async function findBill(number) {
+  const cfg = config();
+  const wanted = String(number || "").trim().toUpperCase();
+  if (!wanted) return { ok: false, found: false, error: "which bill number?" };
+  if (cfg.off) return { ok: false, found: false, error: "afrobilling is switched off" };
+  if (!cfg.key) return { ok: false, found: false, error: "no Afrobilling key on this computer (.afrobilling-key)" };
+
+  const branch = await branchId(cfg);
+  const list = await tool(cfg, "list_open_orders", { branchId: branch });
+  const orders = Array.isArray(list) ? list : [];
+  const hit = orders.find(function (order) {
+    if (!order || typeof order !== "object") return false;
+    return [order.orderNumber, order.billNumber, order.number, order.orderNo, order.id].some(function (value) {
+      return value != null && String(value).trim().toUpperCase() === wanted;
+    });
+  });
+  if (!hit) return { ok: true, found: false, bill: null };
+
+  let full = hit;
+  if (hit.id) {
+    try {
+      const answer = await tool(cfg, "get_order", { branchId: branch, orderId: hit.id });
+      full = answer && answer.order && typeof answer.order === "object" ? answer.order : answer || hit;
+    } catch (error) {
+      // The list row already carries what is needed; detail is a bonus.
+    }
+  }
+  const facts = billFacts({ order: full });
+  const paid = paidOf(full);
+  const due = facts.total == null ? null : Math.max(Math.round((facts.total - paid) * 100) / 100, 0);
+  return {
+    ok: true,
+    found: true,
+    bill: {
+      id: facts.id || idOf(full) || String(hit.id || ""),
+      number: facts.number || String(hit.orderNumber || hit.billNumber || hit.number || wanted),
+      total: facts.total,
+      paid: paid,
+      due: due,
+      status: String(full.status || hit.status || "")
+    }
   };
 }
 
@@ -398,6 +466,7 @@ async function createBill(order) {
 module.exports = {
   config,
   createBill,
+  findBill,
   mapItems,
   matchLine,
   normalise,
