@@ -26,7 +26,8 @@ if not exist ".afrobilling-key" (
 )
 
 echo Starting print bridge on port 8080 ...
-start "Zeva print bridge" /min cmd /c "set PRINT_BRIDGE_TOKEN=%TOKEN%&&node printer-bridge.js"
+REM KOT is this counter's kitchen queue; the bill queue is BILL by default.
+start "Zeva print bridge" /min cmd /c "set PRINT_BRIDGE_TOKEN=%TOKEN%&&set PRINT_KITCHEN_PRINTER=KOT&&node printer-bridge.js"
 
 timeout /t 3 /nobreak >nul
 
