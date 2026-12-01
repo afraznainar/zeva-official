@@ -2447,7 +2447,7 @@
     h += '<div class="co-field"><label for="co-addr">Delivery address</label><textarea id="co-addr" rows="2" placeholder="Flat / house, street, landmark">' + esc(order.addr) + '</textarea></div>';
     h += '<div class="co-field"><label for="co-note">Note (optional)</label><input id="co-note" type="text" value="' + esc(order.note) + '" placeholder="Less spicy, no onion, etc."></div>';
     h += '<div class="co-block"><h3>Delivery distance</h3>';
-    h += '<div class="co-hint">Tap <strong>Check my distance</strong> at the delivery address and we\u2019ll measure it from the restaurant \u2014 or type it in metres if you already know it. Either way we need it to know whether we deliver to you: inside 3.5 km the delivery is free.</div>';
+    h += '<div class="co-hint">Delivery distance (metres) \u2014 optional. Tap <strong>Check my distance</strong> at the delivery address and we\u2019ll measure it from the restaurant, or type it in metres if you already know it. Inside 3.5 km the delivery is free; beyond that we\u2019ll confirm the delivery charge with you before the order is fired.</div>';
     h += '<div class="co-field"><label for="co-dist">Delivery distance (metres)</label><input id="co-dist" type="number" inputmode="numeric" min="0" step="50" value="' + (pos.metres !== null ? pos.metres : '') + '" placeholder="e.g. 1250"></div>';
     h += '<div class="co-btn-row"><button class="btn btn-outline" data-act="geo-dist">\ud83d\udccd Check my distance</button><button class="btn btn-outline" data-act="use-dist">Save typed distance</button></div>';
     if (geoMsg === 'locating') h += '<div class="co-status">\ud83d\udce1 Finding your location\u2026</div>';
@@ -2461,9 +2461,9 @@
     } else if (pos.metres !== null) {
       h += '<div class="co-status ok">\u2705 ' + pos.metres + ' m' + distSrcTag() + ' \u2014 a delivery charge of &#8377;' + deliveryFeeFor(pos.metres) + ' will be added to the total.</div>';
     } else {
-      h += '<div class="co-hint">No distance entered \u2014 we\u2019ll confirm delivery with you before the order is fired.</div>';
+      h += '<div class="co-hint">Delivery distance not checked yet \u2014 we\u2019ll confirm the delivery charge with you before the order is fired.</div>';
     }
-    if (formErr) h += '<div class="co-status bad co-gate">Please fill in your name, a 10-digit phone number and your delivery address.</div>';
+    if (formErr) h += '<div class="co-status bad co-gate">Please fill in your name and a 10-digit phone number to continue.</div>';
     h += '</div>';
     return h;
   }
