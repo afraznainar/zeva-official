@@ -688,6 +688,14 @@ while the staff member is off duty; once checked in the only button is a red
 (a tap mid-request changes nothing) and answers `409` for a check-out with no
 open shift; the status move is a conditional `UPDATE ... WHERE checked_out_at
 IS NULL`, so a double tap cannot close a shift twice.
+- **The shift day resets at 1 AM.** The counter's day starts at 01:00 India
+  time (UTC+5:30). A shift still open at that boundary is closed exactly at it
+  and the next check-in opens a new row, so everyone starts the day off duty.
+  Nothing is deleted — `staff_shifts` keeps every shift, closed or not, so the
+  history stays whole. There is no cron trigger in the deploy, so the check runs
+  whenever the dashboard reads or writes a shift; the answer is the same
+  whenever it runs, and `/api/staff/me` returns `reset_at` so an open dashboard
+  reloads the strip at 1 AM by itself.
 - **A fingerprint belongs to a hostname.** The RP ID is the address the page was
 opened on, so credentials registered on `www.zevamandiandgrills.in` do not
 appear on the platform's `…freebuff.page` address (or vice versa). Staff add a

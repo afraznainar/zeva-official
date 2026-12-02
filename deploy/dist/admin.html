@@ -684,6 +684,7 @@
      button — and only a red Check out once they are on duty. */
 
   var staffSelf = null;
+  var staffResetTimer = null;
 
   function b64uFromBytes(buffer) {
     var bytes = new Uint8Array(buffer);
@@ -726,8 +727,19 @@
         if (!d) { $('staffbar').hidden = true; return; }
         staffSelf = d;
         renderStaff();
+        // The shift day starts at 1 AM, so re-read the strip the moment it
+        // turns instead of waiting for someone to reload the page.
+        scheduleStaffReset();
       })
       .catch(function () {});
+  }
+
+  function scheduleStaffReset() {
+    if (staffResetTimer) { clearTimeout(staffResetTimer); staffResetTimer = null; }
+    var at = staffSelf && staffSelf.reset_at ? Number(staffSelf.reset_at) : 0;
+    if (!at) return;
+    var wait = Math.max(2000, at - Date.now() + 2000);
+    staffResetTimer = setTimeout(function () { staffResetTimer = null; loadStaff(); }, Math.min(wait, 2000000000));
   }
 
   function renderStaff() {
@@ -749,7 +761,7 @@
     var since = d.since ? new Date(d.since).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
     bar.innerHTML =
       '<div class="who"><b>' + esc(d.staff.name) + '</b>' +
-      '<span class="sub">' + (d.checked_in ? 'On duty since ' + esc(since) : 'Not checked in') +
+      '<span class="sub">' + (d.checked_in ? 'On duty since ' + esc(since) + ' \u00b7 resets 1 AM' : 'Not checked in') +
       (d.registered ? '' : ' \u00b7 add a fingerprint on this device') + '</span></div>' +
       (d.registered ? '' : '<button class="attbtn" type="button" id="staffReg">Add fingerprint</button>') +
       (d.checked_in

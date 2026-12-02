@@ -3411,8 +3411,42 @@ async function staffFromCookie(request, env) {
   return db.prepare("SELECT id, name FROM staff WHERE id = ?").bind(payload.sid).first();
 }
 
+/* ---------------- the 1 AM shift reset -------------
+   The counter's day starts at 01:00 India time (UTC+5:30). A shift still open
+   when the day turns is closed at the boundary, and the next check-in starts a
+   fresh row, so every staff member begins the day off duty. Nothing is deleted:
+   staff_shifts keeps every shift, and the boundary close only stamps the
+   checked_out_at of the previous one. There is no cron in the deploy, so the
+   check runs whenever the dashboard reads or writes the shift; the answer is
+   the same whenever it happens. */
+const SHIFT_DAY_MS = 86400000;
+const SHIFT_RESET_HOUR = 1;
+
+function attendanceDayStart(now) {
+  const ist = Number(now) + IST_OFFSET_MS;
+  let boundary = Math.floor(ist / SHIFT_DAY_MS) * SHIFT_DAY_MS + SHIFT_RESET_HOUR * 3600000;
+  if (ist < boundary) boundary -= SHIFT_DAY_MS;
+  return boundary - IST_OFFSET_MS;
+}
+
+async function closeStaleShifts(env, staffId) {
+  const dayStart = attendanceDayStart(Date.now());
+  const db = await database(env);
+  if (!db) return dayStart;
+  try {
+    await db
+      .prepare("UPDATE staff_shifts SET checked_out_at = ? WHERE staff_id = ? AND checked_out_at IS NULL AND checked_in_at < ?")
+      .bind(dayStart, staffId, dayStart)
+      .run();
+  } catch (error) {
+    /* the table appears on the first request */
+  }
+  return dayStart;
+}
+
 async function staffState(env, staff) {
   const db = await database(env);
+  const dayStart = await closeStaleShifts(env, staff.id);
   const open = await db
     .prepare("SELECT id, checked_in_at FROM staff_shifts WHERE staff_id = ? AND checked_out_at IS NULL ORDER BY checked_in_at DESC LIMIT 1")
     .bind(staff.id)
@@ -3423,7 +3457,9 @@ async function staffState(env, staff) {
     staff: { id: staff.id, name: staff.name },
     checked_in: Boolean(open),
     since: open ? open.checked_in_at : null,
-    registered: Number((registered && registered.n) || 0)
+    registered: Number((registered && registered.n) || 0),
+    // The next 1 AM in India, so an open dashboard can reset itself on time.
+    reset_at: dayStart + SHIFT_DAY_MS
   };
 }
 
@@ -3644,6 +3680,8 @@ export async function staffAttendance(request, env, body) {
   if (!staff) return json(401, { error: "sign in with your fingerprint first" });
   const action = String((body && body.action) || "").toLowerCase();
   const db = await database(env);
+  // A shift from before 1 AM is closed at the boundary, never edited away.
+  await closeStaleShifts(env, staff.id);
   const open = await db
     .prepare("SELECT id FROM staff_shifts WHERE staff_id = ? AND checked_out_at IS NULL ORDER BY checked_in_at DESC LIMIT 1")
     .bind(staff.id)
