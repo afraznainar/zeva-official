@@ -123,6 +123,7 @@ const ACCOUNT_ROUTES = [
   "/api/bridge/",
   "/api/member",
   "/api/media/",
+  "/api/staff/",
   "/api/admin/"
 ];
 

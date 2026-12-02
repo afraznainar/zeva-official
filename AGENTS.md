@@ -657,6 +657,42 @@ autoplay rules); the choice is remembered per device. Nothing here is in the
 public nav — share `/admin` and the passcode with staff only. The passcode is
 kept on disk at `deploy/admin-passcode.secret` (gitignored).
 
+## Staff fingerprints and the counter clock
+
+The dashboard passcode is the shop's, not a person's, so it still opens
+`/admin` but cannot say who is on duty. A staff member signs in with the code
+once, types their name into the strip above the stats and taps **Add
+fingerprint**; from then on the fingerprint is the sign-in and the same record
+carries the shift. Nothing new is needed in Sites → Secrets.
+
+- **WebAuthn, no dependency.** `worker/accounts.js` reads the public key out of
+the attestation object's authData (its own small CBOR decoder) and verifies each
+sign-in's ES256/RS256 assertion with WebCrypto, including the DER → r‖s
+conversion WebAuthn's ECDSA signatures need. Registration asks for a platform
+authenticator with a **discoverable** credential and `userVerification:
+required`, which is why the fingerprint screen needs no name or password.
+- **Tables:** `staff` (id, name), `staff_credentials` (credential id, staff id,
+COSE public key, signature counter) and `staff_shifts` (one row per shift;
+`checked_out_at` empty = on duty). They are probed in `schemaReady`, so an
+existing database picks them up.
+- **Routes:** `GET /api/staff/me`, `POST /api/staff/webauthn/register/start` and
+`/finish` (passcode session only), `POST /api/staff/webauthn/login/start` and
+`/finish` (no session — that is the sign-in), `POST /api/staff/attendance`
+`{action:'in'|'out'}`. A staff session is the usual `zeva_admin` cookie with
+`role:"admin"` plus `sid` and `name`, so every existing dashboard route keeps
+working. The name is matched case-insensitively, so the same person adding a
+fingerprint on a second device reuses their record instead of making a new one.
+- **One button, and it is red only to leave.** The strip shows **Check in**
+while the staff member is off duty; once checked in the only button is a red
+**Check out**, with the time they came on. The server refuses a second check-in
+(a tap mid-request changes nothing) and answers `409` for a check-out with no
+open shift; the status move is a conditional `UPDATE ... WHERE checked_out_at
+IS NULL`, so a double tap cannot close a shift twice.
+- **A fingerprint belongs to a hostname.** The RP ID is the address the page was
+opened on, so credentials registered on `www.zevamandiandgrills.in` do not
+appear on the platform's `…freebuff.page` address (or vice versa). Staff add a
+fingerprint once on whichever address the counter uses.
+
 ## Afrobilling (the counter's till)
 
 Every website order the counter accepts also becomes a bill in **Afrobilling**,

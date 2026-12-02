@@ -276,6 +276,38 @@ const DB_SCHEMA = [
      url TEXT NOT NULL,
      at INTEGER NOT NULL
    )`,
+  // One row per staff member. The passcode is the shop's, not a person's, so
+  // this is who a fingerprint belongs to. Names are matched case-insensitively
+  // when a staff member signs in with the code on a new device.
+  `CREATE TABLE IF NOT EXISTS staff (
+     id TEXT PRIMARY KEY,
+     name TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     last_seen_at INTEGER
+   )`,
+  `CREATE INDEX IF NOT EXISTS staff_name ON staff (name)`,
+  // A registered fingerprint: the WebAuthn credential id, the COSE public key
+  // bytes (base64url) and the signature counter the authenticator reports.
+  `CREATE TABLE IF NOT EXISTS staff_credentials (
+     id TEXT PRIMARY KEY,
+     staff_id TEXT NOT NULL,
+     public_key TEXT NOT NULL,
+     alg INTEGER NOT NULL,
+     counter INTEGER NOT NULL DEFAULT 0,
+     label TEXT,
+     created_at INTEGER NOT NULL,
+     last_used_at INTEGER
+   )`,
+  `CREATE INDEX IF NOT EXISTS staff_credentials_staff ON staff_credentials (staff_id)`,
+  // One row per shift. An open shift is one with checked_out_at empty, and a
+  // staff member has at most one of those at a time.
+  `CREATE TABLE IF NOT EXISTS staff_shifts (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     staff_id TEXT NOT NULL,
+     checked_in_at INTEGER NOT NULL,
+     checked_out_at INTEGER
+   )`,
+  `CREATE INDEX IF NOT EXISTS staff_shifts_staff ON staff_shifts (staff_id, checked_in_at DESC)`,
   // Status rename: an order now waits for the counter ('pending') and leaves
   // the kitchen for 'out' — no more 'new' / 'ready'.
   `UPDATE orders SET status = 'pending' WHERE status = 'new'`,
@@ -557,6 +589,11 @@ async function schemaReady(env) {
     // `bridge` holds the counter's current tunnel address. A database that has
     // everything else still has to create it, so it is probed as well.
     await env.DB.prepare("SELECT url FROM bridge LIMIT 1").first();
+    // Staff fingerprints and shifts are newer still, so the same rule applies:
+    // probe them, or an existing database reports itself up to date.
+    await env.DB.prepare("SELECT name FROM staff LIMIT 1").first();
+    await env.DB.prepare("SELECT public_key FROM staff_credentials LIMIT 1").first();
+    await env.DB.prepare("SELECT checked_in_at FROM staff_shifts LIMIT 1").first();
     return true;
   } catch (error) {
     return false;
@@ -3203,6 +3240,432 @@ export async function adminLogin(request, env, body) {
   return json(200, { ok: true, role: role }, { "set-cookie": cookieHeader("zeva_admin", token, 30 * 86400) });
 }
 
+/* ------------------------------------------------------------
+   Staff fingerprints and the counter clock
+   ------------------------------------------------------------
+   The passcode opens the dashboard for the shop, but it cannot say which
+   person is standing at the counter. So a staff member signs in with the code
+   once, types their name and registers a fingerprint on that device. From then
+   on the fingerprint is the sign-in (a discoverable WebAuthn credential, so no
+   name has to be typed first), and the same identity carries the shift: one
+   Check in button, which becomes a red Check out while they are on duty.
+
+   No dependency is used: registration reads the public key out of the
+   attestation object's authData, and sign-in verifies the assertion with the
+   platform's own WebCrypto. */
+
+function randomB64u(size) {
+  const bytes = new Uint8Array(size);
+  crypto.getRandomValues(bytes);
+  return b64u(bytes);
+}
+
+// Just enough CBOR for a WebAuthn attestation object and a COSE public key:
+// unsigned/negative ints, byte and text strings, arrays, maps, tags and bools.
+function cborDecode(bytes) {
+  let pos = 0;
+  function lengthOf(info) {
+    if (info < 24) return info;
+    if (info === 24) return bytes[pos++];
+    if (info === 25) {
+      const value = (bytes[pos] << 8) | bytes[pos + 1];
+      pos += 2;
+      return value;
+    }
+    if (info === 26) {
+      const value = ((bytes[pos] << 24) >>> 0) + ((bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]);
+      pos += 4;
+      return value;
+    }
+    if (info === 27) {
+      const high = ((bytes[pos] << 24) >>> 0) + ((bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]);
+      const low = ((bytes[pos + 4] << 24) >>> 0) + ((bytes[pos + 5] << 16) | (bytes[pos + 6] << 8) | bytes[pos + 7]);
+      pos += 8;
+      return high * 4294967296 + low;
+    }
+    throw new Error("bad cbor length");
+  }
+  function item() {
+    const first = bytes[pos++];
+    if (first === undefined) throw new Error("cbor ended early");
+    const major = first >> 5;
+    const info = first & 31;
+    if (major === 0) return lengthOf(info);
+    if (major === 1) return -1 - lengthOf(info);
+    if (major === 2) {
+      const size = lengthOf(info);
+      const out = bytes.slice(pos, pos + size);
+      pos += size;
+      if (out.length !== size) throw new Error("cbor bytes cut short");
+      return out;
+    }
+    if (major === 3) {
+      const size = lengthOf(info);
+      const out = new TextDecoder().decode(bytes.slice(pos, pos + size));
+      pos += size;
+      return out;
+    }
+    if (major === 4) {
+      const size = lengthOf(info);
+      const out = [];
+      for (let i = 0; i < size; i++) out.push(item());
+      return out;
+    }
+    if (major === 5) {
+      const size = lengthOf(info);
+      const out = new Map();
+      for (let i = 0; i < size; i++) out.set(item(), item());
+      return out;
+    }
+    if (major === 6) {
+      lengthOf(info);
+      return item();
+    }
+    if (info === 20) return false;
+    if (info === 21) return true;
+    if (info === 22) return null;
+    throw new Error("unsupported cbor value");
+  }
+  return item();
+}
+
+// A COSE key becomes a WebCrypto key. ES256 is stored as P-256 x/y, RS256 as
+// an RSA modulus and exponent — the two algorithms browsers actually offer for
+// a platform authenticator.
+async function coseKey(b64) {
+  const map = cborDecode(unb64u(b64));
+  if (!(map instanceof Map)) throw new Error("bad public key");
+  const kty = map.get(1);
+  if (kty === 2) {
+    if (map.get(-1) !== 1) throw new Error("unsupported curve");
+    const x = map.get(-2);
+    const y = map.get(-3);
+    if (!(x instanceof Uint8Array) || !(y instanceof Uint8Array) || x.length !== 32 || y.length !== 32) {
+      throw new Error("bad P-256 key");
+    }
+    const raw = new Uint8Array(65);
+    raw[0] = 4;
+    raw.set(x, 1);
+    raw.set(y, 33);
+    return {
+      alg: -7,
+      key: await crypto.subtle.importKey("raw", raw, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"])
+    };
+  }
+  if (kty === 3) {
+    const modulus = map.get(-1);
+    const exponent = map.get(-2);
+    if (!(modulus instanceof Uint8Array) || !(exponent instanceof Uint8Array)) throw new Error("bad RSA key");
+    return {
+      alg: -257,
+      key: await crypto.subtle.importKey(
+        "jwk",
+        { kty: "RSA", n: b64u(modulus), e: b64u(exponent), ext: true },
+        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+        false,
+        ["verify"]
+      )
+    };
+  }
+  throw new Error("unsupported key type");
+}
+
+// WebAuthn ECDSA signatures are ASN.1 DER; WebCrypto wants r||s, 32 bytes each.
+function derToRaw(signature) {
+  let i = 0;
+  if (signature[i++] !== 0x30) throw new Error("bad signature");
+  let length = signature[i++];
+  if (length & 0x80) {
+    const count = length & 0x7f;
+    length = 0;
+    for (let n = 0; n < count; n++) length = (length << 8) | signature[i++];
+  }
+  if (signature[i++] !== 0x02) throw new Error("bad signature");
+  const rLen = signature[i++];
+  const r = signature.slice(i, i + rLen);
+  i += rLen;
+  if (signature[i++] !== 0x02) throw new Error("bad signature");
+  const sLen = signature[i++];
+  const s = signature.slice(i, i + sLen);
+  const out = new Uint8Array(64);
+  out.set(fit32(r), 0);
+  out.set(fit32(s), 32);
+  return out;
+}
+
+function fit32(bytes) {
+  let start = 0;
+  while (start < bytes.length - 32 && bytes[start] === 0) start++;
+  const src = bytes.slice(Math.max(start, bytes.length - 32));
+  const out = new Uint8Array(32);
+  out.set(src, 32 - src.length);
+  return out;
+}
+
+async function staffFromCookie(request, env) {
+  const token = cookies(request).zeva_admin;
+  if (!token) return null;
+  const payload = await unseal(env, token);
+  if (!payload || payload.role !== "admin" || !payload.sid) return null;
+  const db = await database(env);
+  return db.prepare("SELECT id, name FROM staff WHERE id = ?").bind(payload.sid).first();
+}
+
+async function staffState(env, staff) {
+  const db = await database(env);
+  const open = await db
+    .prepare("SELECT id, checked_in_at FROM staff_shifts WHERE staff_id = ? AND checked_out_at IS NULL ORDER BY checked_in_at DESC LIMIT 1")
+    .bind(staff.id)
+    .first();
+  const registered = await db.prepare("SELECT COUNT(*) AS n FROM staff_credentials WHERE staff_id = ?").bind(staff.id).first();
+  return {
+    signed_in: true,
+    staff: { id: staff.id, name: staff.name },
+    checked_in: Boolean(open),
+    since: open ? open.checked_in_at : null,
+    registered: Number((registered && registered.n) || 0)
+  };
+}
+
+async function staffCookie(env, staff) {
+  const token = await sign(env, {
+    role: "admin",
+    sid: staff.id,
+    name: staff.name,
+    exp: Date.now() + 30 * 86400000
+  });
+  return cookieHeader("zeva_admin", token, 30 * 86400);
+}
+
+export async function staffMe(request, env) {
+  if (!sameOrigin(request, env)) return json(403, { error: "cross-origin request" });
+  const role = await staffRole(request, env);
+  const staff = role === "admin" ? await staffFromCookie(request, env) : null;
+  if (staff) return json(200, await staffState(env, staff));
+  return json(200, { signed_in: false, staff: null, code_session: role === "admin", registered: 0 });
+}
+
+export async function staffRegisterStart(request, env, body) {
+  if (!sameOrigin(request, env)) return json(403, { error: "cross-origin request" });
+  if ((await staffRole(request, env)) !== "admin") {
+    return json(401, { error: "sign in with the passcode first" });
+  }
+  const db = await database(env);
+  if (!db) return json(503, { error: "accounts are not configured" });
+  const payload = await unseal(env, cookies(request).zeva_admin);
+  let staff = payload && payload.sid ? await db.prepare("SELECT * FROM staff WHERE id = ?").bind(payload.sid).first() : null;
+  const typed = String((body && body.name) || "").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (!staff) {
+    if (typed.length < 2) return json(400, { error: "Type your name so the counter knows who is on duty." });
+    // The same name on a second device is the same person, not a new hire.
+    staff = await db.prepare("SELECT * FROM staff WHERE lower(name) = lower(?) ORDER BY created_at ASC LIMIT 1").bind(typed).first();
+    if (!staff) {
+      const id = crypto.randomUUID();
+      const now = Date.now();
+      await db.prepare("INSERT INTO staff (id, name, created_at) VALUES (?, ?, ?)").bind(id, typed, now).run();
+      staff = { id: id, name: typed };
+    }
+  }
+  const existing = await db.prepare("SELECT id FROM staff_credentials WHERE staff_id = ?").bind(staff.id).all();
+  const options = {
+    challenge: randomB64u(32),
+    rpId: new URL(request.url).hostname,
+    rpName: "Zeva counter",
+    userId: b64u(enc.encode(staff.id)),
+    userName: staff.name,
+    displayName: staff.name,
+    timeout: 60000,
+    attestation: "none",
+    authenticatorSelection: {
+      authenticatorAttachment: "platform",
+      residentKey: "required",
+      requireResidentKey: true,
+      userVerification: "required"
+    },
+    pubKeyCredParams: [
+      { type: "public-key", alg: -7 },
+      { type: "public-key", alg: -257 }
+    ],
+    excludeCredentials: (existing.results || []).map(function (row) {
+      return { type: "public-key", id: row.id };
+    })
+  };
+  const token = await sign(env, {
+    kind: "staff-reg",
+    chal: options.challenge,
+    sid: staff.id,
+    exp: Date.now() + 300000
+  });
+  return json(200, { ok: true, token: token, options: options, staff: { id: staff.id, name: staff.name } });
+}
+
+// Reads the credential id and public key out of the attestation object. No
+// attestation trust chain is checked on purpose: this is the shop's own tablet,
+// and the key's provenance is proven by the signature it makes from now on.
+async function readAttestation(credential, expected) {
+  const response = (credential && credential.response) || {};
+  const client = JSON.parse(new TextDecoder().decode(unb64u(response.clientDataJSON)));
+  if (client.type !== "webauthn.create") throw new Error("not a fingerprint registration");
+  if (client.challenge !== expected.chal) throw new Error("this registration expired, try again");
+  if (client.origin !== expected.origin) throw new Error("origin mismatch");
+  const attestation = cborDecode(unb64u(response.attestationObject));
+  if (!(attestation instanceof Map)) throw new Error("bad attestation");
+  const authData = attestation.get("authData");
+  if (!(authData instanceof Uint8Array) || authData.length < 55) throw new Error("bad authenticator data");
+  const flags = authData[32];
+  if (!(flags & 0x01)) throw new Error("the fingerprint was not confirmed");
+  if (!(flags & 0x40)) throw new Error("the device sent no fingerprint key");
+  const idLength = (authData[53] << 8) | authData[54];
+  const credentialId = authData.slice(55, 55 + idLength);
+  const cose = authData.slice(55 + idLength);
+  if (!credentialId.length || !cose.length) throw new Error("bad credential");
+  if (credential.rawId && unb64u(credential.rawId).length !== credentialId.length) throw new Error("credential id mismatch");
+  return { id: b64u(credentialId), cose: b64u(cose) };
+}
+
+export async function staffRegisterFinish(request, env, body) {
+  if (!sameOrigin(request, env)) return json(403, { error: "cross-origin request" });
+  if ((await staffRole(request, env)) !== "admin") {
+    return json(401, { error: "sign in with the passcode first" });
+  }
+  const payload = await unseal(env, (body && body.token) || "");
+  if (!payload || payload.kind !== "staff-reg" || !payload.sid) {
+    return json(400, { error: "that registration expired, try again" });
+  }
+  const caller = await unseal(env, cookies(request).zeva_admin);
+  if (caller && caller.sid && caller.sid !== payload.sid) {
+    return json(403, { error: "this session belongs to another staff member" });
+  }
+  let read;
+  try {
+    read = await readAttestation(body && body.credential, { chal: payload.chal, origin: new URL(request.url).origin });
+  } catch (error) {
+    return json(400, { error: String((error && error.message) || "could not read the fingerprint") });
+  }
+  let alg = -7;
+  try {
+    alg = (await coseKey(read.cose)).alg;
+  } catch (error) {
+    return json(400, { error: "the device sent a key this site cannot use" });
+  }
+  const db = await database(env);
+  const staff = await db.prepare("SELECT id, name FROM staff WHERE id = ?").bind(payload.sid).first();
+  if (!staff) return json(404, { error: "that staff member is gone" });
+  const now = Date.now();
+  await db
+    .prepare(
+      "INSERT INTO staff_credentials (id, staff_id, public_key, alg, counter, label, created_at, last_used_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?) " +
+        "ON CONFLICT(id) DO UPDATE SET staff_id = excluded.staff_id, public_key = excluded.public_key, alg = excluded.alg, label = excluded.label, last_used_at = excluded.last_used_at"
+    )
+    .bind(read.id, staff.id, read.cose, alg, String(new URL(request.url).hostname), now, now)
+    .run();
+  await db.prepare("UPDATE staff SET last_seen_at = ? WHERE id = ?").bind(now, staff.id).run();
+  const state = await staffState(env, staff);
+  return json(200, state, { "set-cookie": await staffCookie(env, staff) });
+}
+
+export async function staffLoginStart(request, env) {
+  if (!sameOrigin(request, env)) return json(403, { error: "cross-origin request" });
+  const challenge = randomB64u(32);
+  const token = await sign(env, { kind: "staff-login", chal: challenge, exp: Date.now() + 300000 });
+  return json(200, {
+    ok: true,
+    token: token,
+    options: {
+      challenge: challenge,
+      rpId: new URL(request.url).hostname,
+      rpName: "Zeva counter",
+      timeout: 60000,
+      userVerification: "required",
+      // Empty on purpose: the credential is discoverable, so the phone offers
+      // the fingerprint without anybody typing a name first.
+      allowCredentials: []
+    }
+  });
+}
+
+export async function staffLoginFinish(request, env, body) {
+  if (!sameOrigin(request, env)) return json(403, { error: "cross-origin request" });
+  const payload = await unseal(env, (body && body.token) || "");
+  if (!payload || payload.kind !== "staff-login") {
+    return json(400, { error: "that sign-in expired, try again" });
+  }
+  const credential = (body && body.credential) || {};
+  const db = await database(env);
+  const row = await db.prepare("SELECT * FROM staff_credentials WHERE id = ?").bind(String(credential.id || "")).first();
+  if (!row) return json(404, { error: "that fingerprint is not registered here. Sign in with the passcode and add it." });
+  const staff = await db.prepare("SELECT id, name FROM staff WHERE id = ?").bind(row.staff_id).first();
+  if (!staff) return json(404, { error: "that staff member is gone" });
+  const response = credential.response || {};
+  let client;
+  let authData;
+  try {
+    const clientBytes = unb64u(response.clientDataJSON);
+    client = JSON.parse(new TextDecoder().decode(clientBytes));
+    if (client.type !== "webauthn.get") throw new Error("not a sign-in");
+    if (client.challenge !== payload.chal) throw new Error("this sign-in expired, try again");
+    if (client.origin !== new URL(request.url).origin) throw new Error("origin mismatch");
+    authData = unb64u(response.authenticatorData);
+    if (authData.length < 37) throw new Error("bad authenticator data");
+    if (!(authData[32] & 0x01) || !(authData[32] & 0x04)) throw new Error("confirm your fingerprint on the device");
+    // A discoverable credential carries the user it belongs to; when present it
+    // has to be the staff member this credential was registered for.
+    if (response.userHandle) {
+      const handle = new TextDecoder().decode(unb64u(response.userHandle));
+      if (handle !== staff.id) throw new Error("that fingerprint belongs to someone else");
+    }
+    const imported = await coseKey(row.public_key);
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", clientBytes));
+    const signed = new Uint8Array(authData.length + hash.length);
+    signed.set(authData, 0);
+    signed.set(hash, authData.length);
+    const signature = imported.alg === -7 ? derToRaw(unb64u(response.signature)) : unb64u(response.signature);
+    const verified = await crypto.subtle.verify(
+      imported.alg === -7 ? { name: "ECDSA", hash: "SHA-256" } : { name: "RSASSA-PKCS1-v1_5" },
+      imported.key,
+      signature,
+      signed
+    );
+    if (!verified) throw new Error("that fingerprint did not match");
+  } catch (error) {
+    return json(401, { error: String((error && error.message) || "fingerprint sign-in failed") });
+  }
+  const counter = ((authData[33] << 24) >>> 0) + ((authData[34] << 16) | (authData[35] << 8) | authData[36]);
+  const now = Date.now();
+  await db.prepare("UPDATE staff_credentials SET counter = ?, last_used_at = ? WHERE id = ?").bind(counter, now, row.id).run();
+  await db.prepare("UPDATE staff SET last_seen_at = ? WHERE id = ?").bind(now, staff.id).run();
+  const state = await staffState(env, staff);
+  return json(200, state, { "set-cookie": await staffCookie(env, staff) });
+}
+
+export async function staffAttendance(request, env, body) {
+  if (!sameOrigin(request, env)) return json(403, { error: "cross-origin request" });
+  const staff = await staffFromCookie(request, env);
+  if (!staff) return json(401, { error: "sign in with your fingerprint first" });
+  const action = String((body && body.action) || "").toLowerCase();
+  const db = await database(env);
+  const open = await db
+    .prepare("SELECT id FROM staff_shifts WHERE staff_id = ? AND checked_out_at IS NULL ORDER BY checked_in_at DESC LIMIT 1")
+    .bind(staff.id)
+    .first();
+  const now = Date.now();
+  if (action === "in") {
+    if (!open) {
+      await db.prepare("INSERT INTO staff_shifts (staff_id, checked_in_at) VALUES (?, ?)").bind(staff.id, now).run();
+    }
+  } else if (action === "out") {
+    if (!open) {
+      const state = await staffState(env, staff);
+      return json(409, { error: "you are not checked in", checked_in: false, staff: state.staff });
+    }
+    // Conditional, so a double tap cannot close a shift twice.
+    await db.prepare("UPDATE staff_shifts SET checked_out_at = ? WHERE id = ? AND checked_out_at IS NULL").bind(now, open.id).run();
+  } else {
+    return json(400, { error: "send action in or out" });
+  }
+  return json(200, await staffState(env, staff));
+}
+
 export async function adminOrders(env, after) {
   const db = await database(env);
   if (!db) return json(503, { error: "accounts are not configured" });
@@ -4035,6 +4498,27 @@ export async function handleAccounts(request, env, url) {
   // cookie to offer, so this one route is deliberately public.
   if (path.startsWith("/api/media/") && request.method === "GET") {
     return serveMedia(env, path.slice("/api/media/".length));
+  }
+
+  // Staff fingerprints: the passcode is used once, then the device's
+  // fingerprint signs in and carries the shift.
+  if (path === "/api/staff/me" && request.method === "GET") {
+    return staffMe(request, env);
+  }
+  if (path === "/api/staff/webauthn/register/start" && request.method === "POST") {
+    return staffRegisterStart(request, env, await readJson(request));
+  }
+  if (path === "/api/staff/webauthn/register/finish" && request.method === "POST") {
+    return staffRegisterFinish(request, env, await readJson(request));
+  }
+  if (path === "/api/staff/webauthn/login/start" && request.method === "POST") {
+    return staffLoginStart(request, env);
+  }
+  if (path === "/api/staff/webauthn/login/finish" && request.method === "POST") {
+    return staffLoginFinish(request, env, await readJson(request));
+  }
+  if (path === "/api/staff/attendance" && request.method === "POST") {
+    return staffAttendance(request, env, await readJson(request));
   }
 
   if (path === "/api/admin/session") {
