@@ -2,7 +2,7 @@
    Keeps the app shell and the menu readable on a weak connection:
    pages are network-first (fresh prices), images and icons cache-first. */
 
-var VERSION = 'zeva-app-v10287';
+var VERSION = 'zeva-app-v10288';
 var SHELL = [
   '/app.html',
   '/menu.html',
@@ -47,8 +47,10 @@ self.addEventListener('fetch', function (event) {
   if (wantsHtml) {
     event.respondWith(
       fetch(request).then(function (response) {
-        var copy = response.clone();
-        caches.open(VERSION).then(function (cache) { cache.put(request, copy); });
+        if (response && response.ok) {
+          var copy = response.clone();
+          caches.open(VERSION).then(function (cache) { cache.put(request, copy); });
+        }
         return response;
       }).catch(function () {
         return caches.match(request).then(function (hit) {
