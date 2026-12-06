@@ -788,10 +788,22 @@ and answers with the till's own bill number.
   owner allows trying this with **Water** (₹30) orders and nothing else. Two such
   bills came out of the 30 Nov 2026 run — `20261130-0004` and `20261130-0005`,
   both OPEN takeaway water orders — and are the owner's to cancel.
-- Two prices in the till disagree with the menu: **Carrot Halwa With Ice Cream**
-  (₹220 there, ₹160 here) and **Butter Pudding** (₹80 there, ₹180 here). The bill
-  compares its tax-exclusive total with the order's item total and says so on the
-  dashboard while they differ.
+- **`/menu` now mirrors the till** (2 Dec 2026). Every item in Afrobilling is on
+  the page at the till's own price, so the old disagreements are gone: Carrot
+  Halwa With Ice Cream reads ₹220 (was ₹160) and Butter Pudding ₹80 (was ₹180),
+  and the dishes the page was missing were added under the till's names —
+  Shawaya (Classic / Masala / Chilly Garlic Chicken, QTR · HALF · FULL), the
+  Grills (Alfam Chicken, Peri Peri Chicken, Dynamite Chicken), Fish (Hamour,
+  Sheri, White Promfret), Chilly Garlic Mandi, Dynamite Mandi Alfam, Promfret
+  Mandi, Mutton Manchow Soup, Mutton piece (peri peri), Paneer Butter Masala,
+  Paneer Kadai, Daal Tadka, Kulcha, the extra desserts and a Soft Drinks & Extras
+  section. The names match the till character for character so an order line
+  still maps to the right `menuItemId`. Left off on purpose: `Aqua Water` (a
+  second water at ₹20 beside Water ₹30), the `Pannner Kadai` typo duplicate of
+  Paneer Kadai, and the two zero-priced rows `BBQ Fish` / `Tandoori Pomfret`,
+  which the page already shows as SL. The bill still compares its tax-exclusive
+  total with the order's item total and says so on the dashboard while they
+  differ.
 
 ## The print agent (printing survives a reboot)
 

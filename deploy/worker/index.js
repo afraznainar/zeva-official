@@ -55,7 +55,7 @@ MENU HIGHLIGHTS (prices in Rs, exclusive of GST)
 - Indian gravy: Egg Masala 220 up to Zeva Signature Mutton Curry 450.
 - Breads: Rotti, Turkish Naan, Pita Bread 30; Butter Rotti 40; Naan 40; Butter Naan 50; Garlic Butter Naan 50.
 - Juices 50 to 100; Mojitos 100 to 190; Milkshakes 110 to 170; Ice creams 60 to 70; Bubble drinks 180 to 220.
-- Desserts: Gulab Jamun 90, Carrot Halwa with Ice Cream 160, Gudbud 180, Carrot Halwa 180, Butter Pudding 180, Special Zeva Delight 320.
+- Desserts: Gulab Jamun 90, Carrot Halwa with Ice Cream 220, Gudbud 180, Carrot Halwa 180, Butter Pudding 80, Special Zeva Delight 320.
 
 PAGES ON THIS SITE
 - /menu.html - full menu with prices and the order builder
