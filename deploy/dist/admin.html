@@ -92,6 +92,28 @@
     padding: 13px 14px; margin-bottom: 10px;
   }
   .order.fresh { border-color: rgba(224,169,79,.6); background: linear-gradient(180deg, rgba(224,169,79,.1), var(--ink-900) 70%); }
+  /* The printers are on the counter computer, not on this page: this chip is
+     the site asking them, so a queued ticket is never a surprise. */
+  .printchip {
+    font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-strong);
+    color: var(--text-3); white-space: nowrap;
+  }
+  .printchip.ok { color: var(--good); border-color: rgba(111,191,139,.45); }
+  .printchip.bad { color: var(--bad); border-color: rgba(226,122,106,.55); background: rgba(226,122,106,.12); }
+  /* An order that arrived while nobody was looking stays on screen until it is
+     opened — sound and desktop notifications can both be unavailable. */
+  .newbanner {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    margin: 0 0 14px; padding: 12px 16px; border-radius: 14px;
+    background: rgba(224,169,79,.14); border: 1px solid var(--brass); color: var(--paper);
+    font-size: 14px; font-weight: 600;
+  }
+  .newbanner b { color: var(--brass-2); }
+  .newbanner button {
+    padding: 7px 13px; border-radius: 999px; border: 1px solid var(--brass);
+    background: var(--brass); color: #1a1008; font-size: 12.5px; font-weight: 700;
+  }
   .order.flash { animation: flash 1.4s ease-out 3; }
   @keyframes flash { 0%, 100% { box-shadow: 0 0 0 0 rgba(224,169,79,0); } 50% { box-shadow: 0 0 0 3px rgba(224,169,79,.5); } }
   .order .head { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
@@ -419,6 +441,7 @@
         <span>Zeva counter<small>Live orders</small></span>
       </a>
       <span class="dot" id="livedot" title="Polling every 8 seconds"></span>
+      <span class="printchip" id="printchip" title="Checking the counter's printers">Printers…</span>
       <span class="grow"></span>
       <button class="topbtn" id="soundbtn" type="button">Enable sound</button>
       <button class="topbtn" id="notifybtn" type="button">Alerts</button>
@@ -428,6 +451,7 @@
   </header>
 
   <main class="wrap">
+    <div class="newbanner" id="newbanner" hidden></div>
     <section class="staffbar" id="staffbar" hidden></section>
     <div class="stats" id="stats"></div>
     <div class="afro-note" id="afroNote" hidden></div>
@@ -673,6 +697,8 @@
     if (!timer) {
       load(true);
       timer = setInterval(function () { load(false); }, POLL_MS);
+      checkPrinters();
+      setInterval(checkPrinters, 60000);
     }
     loadStaff();
   }
@@ -926,15 +952,20 @@
             added.push(o);
           });
           if (added.length) {
-            // incremental rows arrive oldest first, so the newest belongs on top
-            var fresh = added.filter(function (o) { return o.created_at > newest; });
+            // Anything not already on screen is new to the counter, whatever its
+            // timestamp: filtering by `created_at > newest` meant one order with
+            // a later clock hid every order behind it for the rest of the day.
             orders = added.reverse().concat(orders);
             if (orders.length > 60) orders.length = 60;
             newest = Math.max.apply(null, orders.map(function (o) { return o.created_at; }).concat([newest]));
-            if (fresh.length) alertFor(fresh);
+            alertFor(added.slice());
           }
         }
-        if (d.stats && d.stats.newest) newest = Math.max(newest, d.stats.newest);
+        if (d.stats && d.stats.newest) {
+          // Never let a clock in the future park the feed: anything stamped later
+          // than a minute from now is treated as now.
+          newest = Math.max(newest, Math.min(Number(d.stats.newest) || 0, Date.now() + 60000));
+        }
         render();
         loadGold();
         loadBookings();
@@ -951,11 +982,53 @@
   var busyOrders = {};
 
   function alertFor(fresh) {
-    chime();
+    if (soundOn) chime();
     fresh.forEach(notifyNew);
     unseen += fresh.length;
     document.title = '(' + unseen + ') New order \u00b7 Zeva counter';
     fresh.forEach(function (o) { flashIds[o.id] = true; });
+    paintBanner();
+  }
+
+  // Something on the page, not only a sound or a notification: staff may never
+  // have granted either, and a counter that queues food nobody accepted is the
+  // expensive kind of quiet.
+  function paintBanner() {
+    var bar = $('newbanner');
+    if (!bar) return;
+    if (!unseen) { bar.hidden = true; bar.innerHTML = ''; return; }
+    bar.hidden = false;
+    bar.innerHTML =
+      '<span>' + unseen + ' new order' + (unseen === 1 ? '' : 's') + ' waiting to be accepted \u2014 <b>check the printer is on</b> and press Accept.</span>' +
+      '<button type="button" id="newbannerbtn">Show the orders</button>';
+    $('newbannerbtn').addEventListener('click', function () {
+      unseen = 0;
+      document.title = 'Zeva counter \u00b7 Live orders';
+      paintBanner();
+      var first = $('orders') && $('orders').firstElementChild;
+      if (first && first.scrollIntoView) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  }
+
+  /* Printers: the bill and the kitchen ticket leave from the counter computer,
+     so this asks the site (which asks the bridge) once a minute. */
+  function checkPrinters() {
+    fetch('/api/print', { headers: { accept: 'application/json' }, cache: 'no-store' })
+      .then(function (r) { return r.json().catch(function () { return {}; }); })
+      .then(function (d) {
+        var chip = $('printchip');
+        if (!chip) return;
+        if (d && d.ok) {
+          chip.textContent = 'Printers ready';
+          chip.className = 'printchip ok';
+          chip.title = 'Bill: ' + (d.printer || 'BILL') + ' \u00b7 Kitchen: ' + ((d.kitchen && d.kitchen.printer) || 'KOT');
+        } else {
+          chip.textContent = 'Printer offline';
+          chip.className = 'printchip bad';
+          chip.title = (d && d.error) || 'The counter computer did not answer. Is the print bridge running?';
+        }
+      })
+      .catch(function () {});
   }
 
   function loadTabTitle() {
@@ -963,7 +1036,7 @@
     else document.title = 'Zeva counter \u2014 orders';
   }
 
-  window.addEventListener('focus', function () { unseen = 0; loadTabTitle(); });
+  window.addEventListener('focus', function () { unseen = 0; loadTabTitle(); paintBanner(); });
 
   function loadGold() {
     fetch('/api/admin/gold', { headers: { accept: 'application/json' }, cache: 'no-store' })
@@ -1705,7 +1778,19 @@
   });
 
   /* ---------------- boot ---------------- */
-  try { setSound(localStorage.getItem('zeva_admin_sound') === '1'); } catch (e) { setSound(false); }
+  // Sound is on unless someone turned it off: a counter that has to find a
+  // button before it can hear an order is a counter that misses orders.
+  try { setSound(localStorage.getItem('zeva_admin_sound') !== '0'); } catch (e) { setSound(true); }
+
+  // Browsers only let a page make sound after it has been touched, so the first
+  // tap, key or scroll anywhere on the page unlocks the chime for good.
+  function unlockAudio() {
+    var ctx = ensureAudio();
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+  }
+  ['pointerdown', 'touchstart', 'keydown'].forEach(function (evt) {
+    document.addEventListener(evt, unlockAudio, { capture: true, passive: true });
+  });
   paintNotify();
   // A fingerprint is only offered where the browser can actually read one.
   if (window.PublicKeyCredential && navigator.credentials) $('fingerbtn').hidden = false;

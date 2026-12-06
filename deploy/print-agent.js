@@ -54,7 +54,10 @@ const KITCHEN = process.env.PRINT_KITCHEN_PRINTER || "KOT";
 const RESTART_MS = 5000;
 const ANNOUNCE_RETRY_MS = 15000;
 const ANNOUNCE_RETRY_MAX = 120; // ~30 minutes of trying, then the next restart asks again
-const ANNOUNCE_HEARTBEAT_MS = 15 * 60 * 1000;
+// Re-announce often: a quick tunnel changes hostname on every start, and the
+// site prints to whatever it heard last, so five minutes is the longest a
+// restart may go before the counter and the site agree again.
+const ANNOUNCE_HEARTBEAT_MS = 5 * 60 * 1000;
 
 function log(message) {
   const line = new Date().toISOString() + " " + message;

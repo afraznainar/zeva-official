@@ -3789,15 +3789,82 @@ export function bridgeAddress(raw) {
 }
 
 export async function resolvePrintBridge(env) {
+  return (await bridgeCandidates(env))[0] || "";
+}
+
+/* Every address the counter might answer on, best first: the one it announced
+   last, then the address pasted into Sites. A quick tunnel gets a new hostname
+   every time cloudflared starts, so a whole day's printing used to hang on the
+   announced row being the live one — a dead tunnel blocked the printer even
+   though the secret was fine. Both are now tried, and whichever answers is
+   remembered, so the site heals itself back to the working address. */
+async function bridgeCandidates(env) {
+  const out = [];
   try {
     const db = await database(env);
     const row = db ? await db.prepare("SELECT url FROM bridge WHERE id = 1").first() : null;
     const announced = bridgeAddress(row && row.url);
-    if (announced) return announced;
+    if (announced) out.push(announced);
   } catch (error) {
     /* no announcement yet: fall back to the secret */
   }
-  return bridgeAddress(env.PRINT_BRIDGE_URL);
+  const fallback = bridgeAddress(env.PRINT_BRIDGE_URL);
+  if (fallback && out.indexOf(fallback) === -1) out.push(fallback);
+  return out;
+}
+
+// The address that just answered becomes the one the next request starts with.
+async function rememberBridge(env, url) {
+  try {
+    const db = await database(env);
+    if (!db) return;
+    const row = await db.prepare("SELECT url FROM bridge WHERE id = 1").first();
+    if (row && row.url === url) return;
+    await db
+      .prepare("INSERT INTO bridge (id, url, at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET url = excluded.url, at = excluded.at")
+      .bind(url, Date.now())
+      .run();
+  } catch (error) {
+    /* remembering is a bonus, never a reason to fail a print */
+  }
+}
+
+/* One call to the counter's bridge, wherever it answers today.
+
+   `suffix` names a bridge route other than /print ("afrobilling", "health"), a
+   missing `body` makes it a GET. A network failure, or the 5xx a dead tunnel
+   answers with, moves on to the next candidate; an answer from a live bridge is
+   final, even when it is an error, because the second address is the same
+   program and would say the same thing. */
+export async function bridgeRequest(env, suffix, body) {
+  const candidates = await bridgeCandidates(env);
+  if (!candidates.length) return { ok: false, error: "printer bridge not configured", status: 0, data: null };
+  const headers = {};
+  if (env.PRINT_BRIDGE_TOKEN) headers["x-print-token"] = String(env.PRINT_BRIDGE_TOKEN);
+  let lastError = "";
+  for (let i = 0; i < candidates.length; i++) {
+    const base = candidates[i];
+    const url = suffix ? base.replace(/\/print\/?$/, "/" + suffix) : base;
+    const init = { method: body ? "POST" : "GET", headers: headers };
+    if (body) {
+      init.headers = Object.assign({ "content-type": "application/json" }, headers);
+      init.body = JSON.stringify(body);
+    }
+    try {
+      const response = await fetch(url, init);
+      const data = await response.json().catch(function () { return {}; });
+      if (response.ok && i > 0) rememberBridge(env, base);
+      const ok = response.ok && (!body || (data && data.ok));
+      const error = ok ? "" : (data && data.error) || "printer bridge error " + response.status;
+      // A dead tunnel answers 5xx from Cloudflare's edge: that is worth the
+      // second address. Anything else is the bridge itself speaking.
+      if (response.ok || response.status < 500) return { ok: ok, status: response.status, data: data, error: error };
+      lastError = error;
+    } catch (error) {
+      lastError = error.message;
+    }
+  }
+  return { ok: false, error: "printer bridge unreachable: " + lastError, status: 0, data: null };
 }
 
 /* POST /api/bridge/announce {url} — the counter's own bridge saying where it
@@ -3836,24 +3903,9 @@ async function printCopy(env, order, kind) {
     ? String(env.PRINT_KITCHEN_PRINTER || "").trim()
     : String(env.PRINT_BILL_PRINTER || "").trim();
   const label = override || (kind === "kitchen" ? "kitchen printer" : "bill printer");
-  const bridge = await resolvePrintBridge(env);
-  if (!bridge) return { ok: false, kind: kind, printer: label, error: "printer bridge not configured" };
-  const headers = { "content-type": "application/json" };
-  if (env.PRINT_BRIDGE_TOKEN) headers["x-print-token"] = String(env.PRINT_BRIDGE_TOKEN);
-  try {
-    const response = await fetch(bridge, {
-      method: "POST",
-      headers: headers,
-      body: JSON.stringify({ id: order.id, kind: kind, printer: override, order: order })
-    });
-    const data = await response.json().catch(function () { return {}; });
-    if (!response.ok || !(data && data.ok)) {
-      return { ok: false, kind: kind, printer: label, error: (data && data.error) || "printer bridge error " + response.status };
-    }
-    return { ok: true, kind: kind, printer: data.printer || label };
-  } catch (error) {
-    return { ok: false, kind: kind, printer: label, error: "printer bridge unreachable: " + error.message };
-  }
+  const result = await bridgeRequest(env, "", { id: order.id, kind: kind, printer: override, order: order });
+  if (!result.ok) return { ok: false, kind: kind, printer: label, error: result.error || "did not print" };
+  return { ok: true, kind: kind, printer: (result.data && result.data.printer) || label };
 }
 
 // Two jobs, one after the other: a queued ticket is useless if the bill never
@@ -3886,31 +3938,16 @@ async function printOrderCopies(env, order) {
    "Bill in Afrobilling" button on an accepted order. */
 
 async function counterBill(env, order) {
-  const bridge = await resolvePrintBridge(env);
-  if (!bridge) return { ok: false, error: "printer bridge not configured" };
-  const url = bridge.replace(/\/print\/?$/, "/afrobilling");
-  const headers = { "content-type": "application/json" };
-  if (env.PRINT_BRIDGE_TOKEN) headers["x-print-token"] = String(env.PRINT_BRIDGE_TOKEN);
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: headers,
-      body: JSON.stringify({ id: order.id, order: order })
-    });
-    const data = await response.json().catch(function () { return {}; });
-    if (!response.ok || !(data && data.ok)) {
-      return { ok: false, error: (data && data.error) || "Afrobilling bridge error " + response.status };
-    }
-    return {
-      ok: true,
-      created: data.created !== false,
-      duplicate: Boolean(data.duplicate),
-      bill: data.bill || null,
-      warning: data.warning || null
-    };
-  } catch (error) {
-    return { ok: false, error: "Afrobilling bridge unreachable: " + error.message };
-  }
+  const result = await bridgeRequest(env, "afrobilling", { id: order.id, order: order });
+  if (!result.ok) return { ok: false, error: result.error || "Afrobilling bill was not created" };
+  const data = result.data || {};
+  return {
+    ok: true,
+    created: data.created !== false,
+    duplicate: Boolean(data.duplicate),
+    bill: data.bill || null,
+    warning: data.warning || null
+  };
 }
 
 // A bill that did not reach Afrobilling (a dish missing from its menu, the till

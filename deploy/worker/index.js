@@ -7,7 +7,7 @@
    (sign-in, profile, wallet, Zeva Gold, admin) in ./accounts.js
    ============================================================ */
 
-import { handleAccounts, resolvePrintBridge } from "./accounts.js";
+import { handleAccounts, bridgeRequest } from "./accounts.js";
 import { handleAgent, withHomeDiscovery } from "./agent.js";
 
 const SITE = "https://www.zevamandiandgrills.in";
@@ -108,37 +108,19 @@ function json(status, payload) {
 // Accepts either the bridge root or its /print path, and prefers the address
 // the counter announced itself (accounts.js), because a quick tunnel changes
 // its hostname every time it starts.
-async function bridgeEndpoint(env) {
-  return resolvePrintBridge(env);
-}
-
 async function printBill(env, body) {
-  const bridge = await bridgeEndpoint(env);
-  if (!bridge) {
-    return { ok: false, code: 503, error: "printer bridge not configured" };
+  const result = await bridgeRequest(env, "", {
+    id: body.id || "unknown",
+    port: "USB001",
+    printer: "BILL",
+    // The bridge renders the professional bill (logo, item table, GST).
+    order: body
+  });
+  if (result.error === "printer bridge not configured") {
+    return { ok: false, code: 503, error: result.error };
   }
-  const headers = { "content-type": "application/json" };
-  if (env.PRINT_BRIDGE_TOKEN) headers["x-print-token"] = String(env.PRINT_BRIDGE_TOKEN);
-  try {
-    const response = await fetch(bridge, {
-      method: "POST",
-      headers: headers,
-      body: JSON.stringify({
-        id: body.id || "unknown",
-        port: "USB001",
-        printer: "BILL",
-        // The bridge renders the professional bill (logo, item table, GST).
-        order: body
-      })
-    });
-    const data = await response.json().catch(function () { return {}; });
-    if (!response.ok || !data.ok) {
-      return { ok: false, code: 502, error: data.error || "printer bridge error " + response.status };
-    }
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, code: 502, error: "printer bridge unreachable: " + error.message };
-  }
+  if (!result.ok) return { ok: false, code: 502, error: result.error };
+  return { ok: true };
 }
 
 async function ask(env, question) {
@@ -205,16 +187,12 @@ export default {
 
     // GET /api/print -> is the counter printer reachable right now?
     if (url.pathname === "/api/print" && request.method === "GET") {
-      const bridge = await bridgeEndpoint(env);
-      if (!bridge) return json(503, { ok: false, error: "printer bridge not configured" });
-      const health = bridge.replace(/\/print\/?$/, "/health");
-      try {
-        const response = await fetch(health, { headers: env.PRINT_BRIDGE_TOKEN ? { "x-print-token": String(env.PRINT_BRIDGE_TOKEN) } : {} });
-        const data = await response.json().catch(function () { return {}; });
-        return json(response.ok && data.ok ? 200 : 502, data);
-      } catch (error) {
-        return json(502, { ok: false, error: "printer bridge unreachable: " + error.message });
+      const result = await bridgeRequest(env, "health");
+      if (result.error === "printer bridge not configured") {
+        return json(503, { ok: false, error: result.error });
       }
+      if (!result.ok) return json(502, { ok: false, error: result.error });
+      return json(200, result.data || { ok: true });
     }
 
     if (url.pathname === "/api/print" && request.method === "POST") {

@@ -813,6 +813,23 @@ restarts either one within five seconds of it stopping, and — because a quick
 tunnel is a **new hostname on every run** — reads that hostname out of
 cloudflared's own output and POSTs it to `/api/bridge/announce`.
 
+- **A stale address no longer stops printing** (6 Dec 2026). The site used to
+  print only to the address the counter announced last, so when a quick tunnel
+  was restarted and the announcement lagged — or the announced row outlived the
+  tunnel — every Accept failed with `printer bridge unreachable` while the
+  `PRINT_BRIDGE_URL` secret was perfectly good. `bridgeRequest()` now tries the
+  announced address and then the secret, retries only on a network failure or
+  the 5xx Cloudflare answers with for a dead tunnel, and writes back the address
+  that worked, so the site heals itself. `worker/index.js`'s manual print and
+  `/api/print` health check go through the same helper. The agent also
+  re-announces every five minutes instead of fifteen.
+- **The dashboard says it out loud.** `/admin` carries a **Printers ready /
+  Printer offline** chip (asks `/api/print` every minute), a banner that keeps
+  counting new orders until someone opens them, and a chime that is on by
+  default and unlocks on the first tap anywhere on the page — a counter that has
+  to find a button before it can hear an order misses orders. A newly arrived
+  order is alerted on whether or not its `created_at` is later than the last one
+  seen, because one later clock used to hide everything behind it.
 - `POST /api/bridge/announce {url}` is authenticated by `x-print-token` (the
   same secret every print carries) and stores the address in the D1 `bridge`
   table. `resolvePrintBridge(env)` in `worker/accounts.js` prefers that row and
