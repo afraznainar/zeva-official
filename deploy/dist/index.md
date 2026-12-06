@@ -113,6 +113,7 @@ Tell the world on Google — it takes 30 seconds:
 - [About](https://www.zevamandiandgrills.in/about) · [History](https://www.zevamandiandgrills.in/history) · [FAQ](https://www.zevamandiandgrills.in/faq)
 - [Zeva Gold card](https://www.zevamandiandgrills.in/member) · [Join Zeva Gold](https://www.zevamandiandgrills.in/join)
 - [Best mandi in Mangalore](https://www.zevamandiandgrills.in/best-mandi-mangalore) · [Mandi restaurants in Mangalore](https://www.zevamandiandgrills.in/mandi-restaurants-mangalore) · [Mandi delivery in Mangalore](https://www.zevamandiandgrills.in/mandi-delivery-mangalore)
+- [Best restaurants in Mangalore](https://www.zevamandiandgrills.in/best-restaurants-mangalore) · [Halal restaurants in Mangalore](https://www.zevamandiandgrills.in/halal-restaurants-mangalore)
 - [Order in the app](https://www.zevamandiandgrills.in/download)
 - [llms.txt](https://www.zevamandiandgrills.in/llms.txt) — machine-readable facts for assistants
 - [MCP endpoint](https://www.zevamandiandgrills.in/mcp) — read-only restaurant facts for agents

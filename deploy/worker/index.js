@@ -18,7 +18,7 @@ RESTAURANT
 - Address: Shop no G03 Jeppu, Arfa Mirage tower, Morgans Gate Rd, Bolar, Mangaluru, Karnataka 575001. Landmark: near Zudio, Bolar.
 - Phone / WhatsApp: 070227 71888 (+91 70227 71888).
 - Open every day of the week, 12:00 PM to 11:00 PM.
-- Rating: 4.7 out of 5 from 108 Google reviews.
+- Rating: 4.7 out of 5 from 134 Google reviews.
 - Instagram: @zevarestaurant.
 - Google Maps: https://www.google.com/maps?cid=16420937955802426277
 - Google review link: https://search.google.com/local/writereview?placeid=ChIJTaZXDbtbozsRpStVphHk4uM
@@ -63,6 +63,8 @@ PAGES ON THIS SITE
 - /faq.html - common questions
 - /review-us.html - how to leave a Google review
 - /reserve.html - book a table: sign in with your WhatsApp number, pick a date, time, adults and children
+- /best-restaurants-mangalore.html - best restaurants in Mangalore, by occasion and area
+- /halal-restaurants-mangalore.html - halal restaurants in Mangalore: the 100% halal menu and what to check
 `;
 
 function systemPrompt() {
