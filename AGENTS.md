@@ -801,9 +801,16 @@ and answers with the till's own bill number.
   still maps to the right `menuItemId`. Left off on purpose: `Aqua Water` (a
   second water at ₹20 beside Water ₹30), the `Pannner Kadai` typo duplicate of
   Paneer Kadai, and the two zero-priced rows `BBQ Fish` / `Tandoori Pomfret`,
-  which the page already shows as SL. The bill still compares its tax-exclusive
+  which the page already shows as SL. The bill   still compares its tax-exclusive
   total with the order's item total and says so on the dashboard while they
   differ.
+- **The page and the till can name the same thing differently** (6 Dec 2026).
+  PEPSI 750ML and Combo Drink Glass x 2 came off the **online** menu (they are
+  still in the till, so a walk-in can order them) and the ₹30 **Dip** became
+  **Extra**, in its own **Extra Items** section under Extra Mandi Rice.
+  `LINE_ALIASES` in `afrobilling.js` maps that page name back to the till's
+  `DIP`: without it the word match would settle on “Extra Mandi Rice - Quarter”
+  and put the wrong dish on the bill.
 
 ## The print agent (printing survives a reboot)
 

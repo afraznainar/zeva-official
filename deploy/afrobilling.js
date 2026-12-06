@@ -135,11 +135,18 @@ function tokens(text) {
   return normalise(text).split(" ").filter(Boolean);
 }
 
+/* A page name the till spells differently. The menu calls the ₹30 dip "Extra";
+   Afrobilling still calls it "DIP", and without this the word match would land
+   on "Extra Mandi Rice - Quarter" and bill the wrong dish. */
+const LINE_ALIASES = { extra: "dip" };
+
 // How the order line may be spelled in Afrobilling, best guess first.
 function nameCandidates(line) {
   const name = String((line && line.name) || "").trim();
   const word = variantWord(line && line.variant);
   const out = [name];
+  const alias = LINE_ALIASES[normalise(name)];
+  if (alias) out.unshift(alias);
   if (word) {
     out.push(name + " " + word);
     out.push(name + " - " + word);
