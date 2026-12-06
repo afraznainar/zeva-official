@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script>document.documentElement.className += ' js';</script>
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="googlebot" content="index, follow, max-image-preview:large">
 <title>Mandi Menu &amp; Prices | Zeva Mandi &amp; Grills, Mangalore</title>
@@ -2177,7 +2176,7 @@
   var mode = '';                  // 'pickup' | 'delivery'
   var tip = 0;                    // optional tip in rupees: 0, 25, 50 or 100
   var gateNote = false;           // show the "above 480" note on the cart step
-  var formErr = false;            // show form validation errors on the details step
+  var formErr = false;            // unused now — only phone must look valid to continue
   var modeMsg = '';               // status message on the pickup/delivery step
   var geoMsg = '';                // '' | locating | denied | failed | unsupported — geolocation status
 
@@ -2252,7 +2251,7 @@
     save(); render();
   }
   function removeLine(id) { cart = cart.filter(function (l) { return l.id !== id; }); save(); render(); }
-  function clearCart() { cart = []; pos = { state: 'idle', lat: null, lon: null, metres: null, accuracy: null, source: null }; mode = ''; tip = 0; gateNote = false; formErr = false; modeMsg = ''; geoMsg = ''; orderRef = ''; ME.use = false; placedTotal = null; save(); render(); }
+  function clearCart() { cart = []; pos = { state: 'idle', lat: null, lon: null, metres: null, accuracy: null, source: null };     mode = ''; tip = 0; gateNote = false; modeMsg = ''; geoMsg = ''; orderRef = ''; ME.use = false; placedTotal = null; save(); render(); }
 
   function distanceKnown() { return pos.metres !== null; }
   // Delivery is never gated on distance: when the guest types a distance the fee
@@ -2324,13 +2323,15 @@
   function billTotal() { return round2(total() + cgst() + sgst() + (feeApplies() ? deliveryFee() : 0) + tip); }
   function walletUse() { return ME.signed && ME.use ? Math.min(ME.balance, billTotal()) : 0; }
   function grandTotal() { return round2(billTotal() - walletUse()); }
-  function detailsValid() {
-    var ph = order.phone.replace(/[^0-9]/g, '');
+  // Only the phone has to look right to go on: the counter can take a name or an
+  // address over the phone, but it cannot call back a number that is not there.
+  // A +91 or a leading 0 is accepted for the same ten digits.
+  function phoneLooksValid() {
+    var ph = String(order.phone || '').replace(/[^0-9]/g, '');
     if (ph.length === 12 && ph.indexOf('91') === 0) ph = ph.slice(2);
-    return !!(order.name.trim() && ph.length === 10 && order.addr.trim());
+    if (ph.length === 11 && ph.charAt(0) === '0') ph = ph.slice(1);
+    return /^[6-9][0-9]{9}$/.test(ph);
   }
-
-
   // Nothing is taken online: the order goes to WhatsApp and the money is paid
   // at handover, in cash or by UPI.
   function payLine() {
@@ -2346,7 +2347,7 @@
     } else if (mode === 'pickup') {
       distTxt = 'PICKUP ORDER \u2014 customer collecting in person (no delivery distance needed)';
     } else {
-      distTxt = 'Distance not provided \u2014 please confirm the delivery charge with the customer';
+      distTxt = 'Distance not checked yet \u2014 we\u2019ll confirm the delivery charge before the order is fired';
     }
     var msg =
       '*NEW ORDER \u2014 Zeva Mandi & Grills*' + '\n' +
@@ -2467,7 +2468,7 @@
   }
 
   function openWhatsApp() {
-    if (!detailsValid() || !mode || (mode === 'delivery' && !deliveryOk())) return;
+    if (!phoneLooksValid() || !mode || (mode === 'delivery' && !deliveryOk())) return;
     if (!orderRef) orderRef = ref();
     var msg = buildMessage();
     var url = 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(msg);
@@ -2525,7 +2526,7 @@
     } else {
       h += '<div class="co-hint">Delivery distance not checked yet \u2014 we\u2019ll confirm the delivery charge with you before the order is fired.</div>';
     }
-    if (formErr) h += '<div class="co-status bad co-gate">Please fill in your name and a 10-digit phone number to continue.</div>';
+
     h += '</div>';
     return h;
   }
@@ -2593,12 +2594,12 @@
     } else if (view === 'details') {
       h += '<button class="btn btn-maroon" data-act="next">Continue</button>';
       h += '<button class="btn btn-outline" data-act="prev">\u2190 Back to items</button>';
-      if (!detailsValid()) h += '<div class="co-hint">Fill in your name, a 10-digit phone number and your delivery address to continue.</div>';
+      if (!phoneLooksValid()) h += '<div class="co-hint">Enter a 10-digit phone number to continue.</div>';
     } else if (view === 'mode') {
       if (modeMsg) h += '<div class="co-status">' + modeMsg + '</div>';
       h += '<button class="btn btn-outline" data-act="prev">\u2190 Back to order details</button>';
     } else if (view === 'send') {
-      var ready = detailsValid() && !!mode && (mode !== 'delivery' || deliveryOk());
+      var ready = phoneLooksValid() && !!mode && (mode !== 'delivery' || deliveryOk());
       h += '<button class="btn btn-wa" data-act="send"' + (ready ? '' : ' disabled') + '>Send order to WhatsApp</button>';
       h += '<button class="btn btn-outline" data-act="prev">\u2190 Back</button>';
       if (!ready) h += '<div class="co-hint">Choose pickup or delivery to send your order.</div>';
@@ -2618,15 +2619,12 @@
   }
   function softRefresh() {
     var send = foot.querySelector('[data-act="send"]');
-    if (send) send.disabled = !(detailsValid() && !!mode && (mode !== 'delivery' || deliveryOk()));
+    if (send) send.disabled = !(phoneLooksValid() && !!mode && (mode !== 'delivery' || deliveryOk()));
     if (view === 'details') {
       var gate = body.querySelector('.co-gate');
-      if (gate) {
-        if (detailsValid()) { formErr = false; gate.style.display = 'none'; }
-        else { formErr = true; gate.style.display = ''; }
-      }
+      if (gate) gate.style.display = 'none';
       var hint = foot.querySelector('.co-hint');
-      if (hint) hint.style.display = detailsValid() ? 'none' : '';
+      if (hint) hint.style.display = phoneLooksValid() ? 'none' : '';
     }
   }
 
@@ -2757,8 +2755,7 @@
       goStep('details');
     }
     else if (act === 'next') {
-      if (!detailsValid()) { formErr = true; render(); return; }
-      formErr = false;
+      if (!phoneLooksValid()) { render(); return; }
       goStep('mode');
     }
     else if (act === 'prev') goStepBack();
@@ -2936,41 +2933,7 @@
   loadWallet();
 })();
 </script>
-<svg width="0" height="0" style="position: absolute;" aria-hidden="true" focusable="false"><filter id="goo" x="-50%" y="-50%" width="200%" height="200%"><feComponentTransfer><feFuncA type="discrete" tableValues="0 1"></feFuncA></feComponentTransfer><feGaussianBlur stdDeviation="5"></feGaussianBlur><feComponentTransfer><feFuncA type="table" tableValues="-5 11"></feFuncA></feComponentTransfer></filter></svg>
-<script>
-  /* gooey header buttons */
-  (function () {
-    try { if (window.CSS && CSS.registerProperty) CSS.registerProperty({ name: '--a', syntax: '<percentage>', inherits: true, initialValue: '0%' }); } catch (e) {}
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var btns = document.querySelectorAll('nav.main a.goo');
-    if (!btns.length) return;
-    function moveBg(e) {
-      var t = e.currentTarget, r = t.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      t.style.setProperty('--x', ((e.clientX - r.left) / r.width) * 100);
-      t.style.setProperty('--y', ((e.clientY - r.top) / r.height) * 100);
-    }
-    btns.forEach(function (btn) {
-      var id = null;
-      btn.addEventListener('pointermove', moveBg);
-      btn.addEventListener('pointerover', function () {
-        if (id) { clearInterval(id); id = null; }
-        btn.style.setProperty('--a', '');
-      });
-      var i = 4;
-      btn.style.setProperty('--a', '100%');
-      id = setInterval(function () {
-        btn.style.setProperty('--x', ((Math.cos(i) + 2) / 3.6) * 100);
-        btn.style.setProperty('--y', ((Math.sin(i) + 2) / 3.6) * 100);
-        i += 0.03;
-        if (i > 11.5) {
-          clearInterval(id); id = null;
-          btn.style.setProperty('--a', '');
-        }
-      }, 16);
-    });
-  })();
-</script>
+
 <script src="assistant.js" defer></script>
 <script src="assets/signup-popup.js" defer></script>
 </body>
