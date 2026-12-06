@@ -3832,10 +3832,15 @@ async function rememberBridge(env, url) {
 /* One call to the counter's bridge, wherever it answers today.
 
    `suffix` names a bridge route other than /print ("afrobilling", "health"), a
-   missing `body` makes it a GET. A network failure, or the 5xx a dead tunnel
-   answers with, moves on to the next candidate; an answer from a live bridge is
-   final, even when it is an error, because the second address is the same
-   program and would say the same thing. */
+   missing `body` makes it a GET.
+
+   The second address is only worth trying when the first one never answered at
+   all: the bridge always replies in JSON, so a JSON reply — including the 502 it
+   sends when a print fails — is the bridge itself talking, and trying the other
+   address afterwards would send the same bill to paper twice. Fall through only
+   on a network error, or on a non-JSON body, which is Cloudflare's edge saying
+   the tunnel is gone (a 2xx that is not the bridge's JSON is a broken reply, not
+   a dead tunnel, so it is reported rather than retried). */
 export async function bridgeRequest(env, suffix, body) {
   const candidates = await bridgeCandidates(env);
   if (!candidates.length) return { ok: false, error: "printer bridge not configured", status: 0, data: null };
@@ -3850,19 +3855,32 @@ export async function bridgeRequest(env, suffix, body) {
       init.headers = Object.assign({ "content-type": "application/json" }, headers);
       init.body = JSON.stringify(body);
     }
+    let response = null;
     try {
-      const response = await fetch(url, init);
-      const data = await response.json().catch(function () { return {}; });
-      if (response.ok && i > 0) rememberBridge(env, base);
-      const ok = response.ok && (!body || (data && data.ok));
-      const error = ok ? "" : (data && data.error) || "printer bridge error " + response.status;
-      // A dead tunnel answers 5xx from Cloudflare's edge: that is worth the
-      // second address. Anything else is the bridge itself speaking.
-      if (response.ok || response.status < 500) return { ok: ok, status: response.status, data: data, error: error };
-      lastError = error;
+      response = await fetch(url, init);
     } catch (error) {
       lastError = error.message;
+      continue;
     }
+    let data = null;
+    let spoke = false;
+    try {
+      data = await response.json();
+      spoke = true;
+    } catch (error) {
+      spoke = false;
+    }
+    if (!spoke) {
+      if (response.ok) {
+        return { ok: false, status: response.status, data: null, error: "printer bridge sent no reply" };
+      }
+      lastError = "edge answered " + response.status + " with no bridge reply";
+      continue;
+    }
+    if (response.ok && i > 0) await rememberBridge(env, base);
+    const ok = response.ok && (!body || (data && data.ok));
+    const error = ok ? "" : (data && data.error) || "printer bridge error " + response.status;
+    return { ok: ok, status: response.status, data: data, error: error };
   }
   return { ok: false, error: "printer bridge unreachable: " + lastError, status: 0, data: null };
 }

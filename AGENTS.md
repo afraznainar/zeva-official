@@ -818,11 +818,18 @@ cloudflared's own output and POSTs it to `/api/bridge/announce`.
   was restarted and the announcement lagged — or the announced row outlived the
   tunnel — every Accept failed with `printer bridge unreachable` while the
   `PRINT_BRIDGE_URL` secret was perfectly good. `bridgeRequest()` now tries the
-  announced address and then the secret, retries only on a network failure or
-  the 5xx Cloudflare answers with for a dead tunnel, and writes back the address
-  that worked, so the site heals itself. `worker/index.js`'s manual print and
+  announced address and then the secret, and writes back the address that
+  worked, so the site heals itself. `worker/index.js`'s manual print and
   `/api/print` health check go through the same helper. The agent also
   re-announces every five minutes instead of fifteen.
+
+  **The retry must never reach paper twice.** The bridge replies in JSON on
+  every path, including the **502** it sends when a print fails, so a JSON reply
+  of any status is the bridge speaking and is final — a second address would
+  print the same bill again. Fall-through happens only when nothing answered: a
+  network error, or a body that is not JSON (Cloudflare's edge page for a tunnel
+  that is gone). The address write-back is awaited inside the request, not
+  fired and forgotten, so the healed address is in D1 before the request ends.
 - **The dashboard says it out loud.** `/admin` carries a **Printers ready /
   Printer offline** chip (asks `/api/print` every minute), a banner that keeps
   counting new orders until someone opens them, and a chime that is on by
