@@ -157,6 +157,28 @@ than replacing it, so an existing record of the same type has to be deleted firs
 into the hosting plan is a different thing entirely: it reaches files, not the
 zone, and that plan cannot run this site (it is a Worker plus D1).
 
+## IndexNow (telling Bing and Yandex a page exists)
+
+The site already proves it may submit: `deploy/dist/9f2c7a4e6b1d8c3f5a0e7b2d4c6f8a1e.txt`
+is the key file, named after its own contents, and it answers at
+`https://www.zevamandiandgrills.in/9f2c7a4e6b1d8c3f5a0e7b2d4c6f8a1e.txt`. Every
+engine fetches that URL to check the key in a submission, so it has to stay
+committed and unedited.
+
+`node scripts/indexnow.mjs` is the ping — one JSON POST to
+`https://api.indexnow.org/indexnow`, which fans out to Bing (and so Copilot),
+Yandex, Seznam and Naver. Google does not take part and learns from
+`sitemap.xml` instead.
+
+    node scripts/indexnow.mjs                                     # every URL in sitemap.xml
+    node scripts/indexnow.mjs best-restaurants-mangalore halal-restaurants-mangalore
+    node scripts/indexnow.mjs --dry <slug>                        # check the key, submit nothing
+
+The key file has to be live first: a run reads it over HTTPS and refuses to
+submit when the live copy differs, because the engine answers 403 for that. So
+deploy, then ping. 200 means accepted; 202 means accepted while a new host's key
+is still being verified; 400/403/422/429 are printed with what they mean.
+
 ## Android app (PWA)
 
 `deploy/dist/app.html` is the installable ordering app at `/app`; it reads the
