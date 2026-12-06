@@ -126,10 +126,10 @@
   .nm { font-weight: 600; font-size: 15.5px; }
   .nm small { display: block; font-weight: 500; color: rgba(253, 246, 233, .65); font-size: 13px; }
   .pr { font-weight: 800; color: var(--gold-bright); white-space: nowrap; font-size: 15.5px; margin-left: auto; }
-  .sizes { display: flex; gap: 14px; flex-shrink: 0; }
-  /* JS builds the glowing price buttons, so the static price list would be a
-     duplicate — hide it whenever the buttons exist. */
-  html.js .sizes { display: none; }
+  /* The script builds the price buttons from this markup, so the static list is
+     only a no-JS fallback: keep it out of the way so a row cannot print
+     "QTR ₹250 HALF ₹520 ¾ ₹740 FULL ₹980" above the buttons as well. */
+  .sizes { display: none; gap: 14px; flex-shrink: 0; }
   .sizes span { text-align: right; font-weight: 800; color: var(--gold-bright); font-size: 15px; }
   .sizes b { display: block; font-size: 10.5px; letter-spacing: .1em; color: rgba(253, 246, 233, .65); font-weight: 700; }
   .col-head { display: flex; justify-content: flex-end; gap: 14px; padding-bottom: 6px; border-bottom: 2px solid var(--gold); margin-bottom: 4px; }
