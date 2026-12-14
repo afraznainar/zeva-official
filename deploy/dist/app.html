@@ -48,7 +48,7 @@
 <meta name="theme-color" content="#0e0a08">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Zeva 1.2.95">
+<meta name="apple-mobile-web-app-title" content="Zeva 1.2.96">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/img/icon-192.png">
 <link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png">
@@ -763,6 +763,7 @@
   var orderState = 'idle'; // did /api/orders actually take the order
   var orderErr = '';      // why it did not, in the customer's words
   var orderTry = 0;       // attempts for the current id, so a retry can spot its own order
+  var waWindow = null;    // the WhatsApp tab this order opened, if the browser allowed it
 
   var activeSizeCat = '';
   var activeSizeItem = '';
@@ -1093,7 +1094,7 @@
           '</div>';
         foot.innerHTML =
           '<button class="btn" type="button" data-act="send">Try again</button>' +
-          '<a class="btn ghost" href="https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(buildMessage()) + '" rel="noopener">Send on WhatsApp</a>';
+          '<a class="btn ghost" href="' + esc(waLink()) + '" target="_blank" rel="noopener">Send on WhatsApp</a>';
         return;
       }
       title.textContent = 'Your order';
@@ -1101,13 +1102,16 @@
         '<div class="done"><div class="ring">' + (orderState === 'ok' ? '&#10003;' : '&hellip;') + '</div>' +
         '<h2>' + (orderState === 'ok' ? 'Order placed' : 'Sending your order&hellip;') + '</h2>' +
         '<p>' + (orderState === 'ok'
-          ? 'The kitchen has it on their screen. It stays <b>pending</b> until they accept it, then about 20 minutes to cook.'
-          : 'Straight to the kitchen screen in the app.') + '</p>' +
+          ? 'The kitchen has it on their screen, and the order is open in WhatsApp &mdash; press <b>send</b> there so it reaches the counter. It stays <b>pending</b> until they accept it, then about 20 minutes to cook.'
+          : 'Straight to the kitchen screen and to WhatsApp.') + '</p>' +
         '<div class="ref">#' + esc(orderRef) + '</div>' +
         (cashbackNote ? '<div class="mini" style="color:var(--good);margin-top:7px">' + esc(cashbackNote) + '</div>' : '') +
         '</div>';
       foot.innerHTML =
-        '<button class="btn" type="button" data-act="neworder">Start a new order</button>';
+        (orderState === 'ok'
+          ? '<a class="btn" href="' + esc(waLink()) + '" target="_blank" rel="noopener">Open WhatsApp again</a>'
+          : '') +
+        '<button class="btn' + (orderState === 'ok' ? ' ghost' : '') + '" type="button" data-act="neworder">Start a new order</button>';
       return;
     }
 
@@ -1210,12 +1214,24 @@
       '\nThis order is *pending* \u2014 please reply CONFIRM to approve it. The customer has been told it is not confirmed until you reply.';
   }
 
+  function waLink() {
+    return 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(buildMessage());
+  }
+
   function sendOrder() {
     // A retry keeps the same id: if the first attempt did reach the kitchen and
     // only the reply was lost, the second one comes back "duplicate order"
     // instead of quietly printing a second ticket.
     if (!orderRef) orderRef = ref();
     orderTry++;
+    // The counter works from WhatsApp as well as from the dashboard, so the
+    // order is handed to WhatsApp in the same tap that posts it. A browser only
+    // allows a window opened inside the tap, which is why this cannot wait for
+    // the API reply; a blocked tab is covered by the link the order screen
+    // carries, and a retry does not open a second one.
+    if (orderTry === 1) {
+      try { waWindow = window.open(waLink(), '_blank', 'noopener'); } catch (e) { waWindow = null; }
+    }
     orderErr = '';
     cashbackNote = '';
     orderState = 'sending';

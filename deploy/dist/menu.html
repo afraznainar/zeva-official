@@ -2467,11 +2467,14 @@
     // is never confirmed does not waste paper.
   }
 
+  function waUrl() {
+    return 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(buildMessage());
+  }
+
   function openWhatsApp() {
     if (!phoneLooksValid() || !mode || (mode === 'delivery' && !deliveryOk())) return;
     if (!orderRef) orderRef = ref();
-    var msg = buildMessage();
-    var url = 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(msg);
+    var url = waUrl();
     submitOrder();
     window.open(url, '_blank', 'noopener');
     view = 'done';
@@ -2541,6 +2544,10 @@
     // The server's figure once it answers, so the amount on this card never
     // moves when the wallet balance behind it is refreshed a moment later.
     h += '<div class="co-status">\ud83d\udcb0 Pay ' + rupee(placedTotal === null ? grandTotal() : placedTotal) + ' when the bill reaches you \u2014 cash or UPI.</div>';
+    // A browser that blocked the WhatsApp tab would leave the order unsent, so
+    // the card always carries the same message as a link the guest can tap.
+    h += '<div class="co-btn-row"><a class="btn btn-wa" href="' + waUrl() + '" target="_blank" rel="noopener">Open WhatsApp again</a></div>';
+    h += '<div class="co-hint">The message with this order is ready to send. If WhatsApp did not open, use the button above.</div>';
     h += '<div class="co-btn-row"><button class="btn btn-outline" data-act="neworder">Start another order</button></div>';
     h += '</div>';
     return h;

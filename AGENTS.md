@@ -439,8 +439,16 @@ it posts `POST /api/orders` and shows the order screen, so the customer confirms
 and pays without leaving the app (the printing happens at Accept on `/admin`). On the order screen the
 footer carries the `upi://` intent for the server's amount, and
 `GET /api/upi/status` turns it into "UPI payment received" once the counter
-confirms. WhatsApp is only a fallback: if the order post fails, the screen says
-so, keeps the cart, and offers the counter's chat with the same order text.
+confirms. The order also goes to the counter's WhatsApp: `sendOrder` opens
+`wa.me/<shop number>` with the same order text inside the Confirm tap (browsers
+only allow a window opened during the tap, so it cannot wait for the API reply),
+then posts `POST /api/orders`. The customer presses send in WhatsApp, so the
+order reaches the counter the way the website's does; the order screen says so
+and carries an **Open WhatsApp again** link for a browser that blocked the tab.
+If the order post fails, the screen says so, keeps the cart, and offers the
+counter's chat with the same order text. On `/menu` the done card carries the
+same **Open WhatsApp again** link, because a blocked tab would otherwise leave
+the order unsent while the card claimed it was sent.
 
 The website's order body carries the real totals and `payment`, which matters
 more than it looks: without them every website order was stored as cash with a
