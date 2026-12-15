@@ -48,7 +48,7 @@
 <meta name="theme-color" content="#0e0a08">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Zeva 1.2.96">
+<meta name="apple-mobile-web-app-title" content="Zeva 1.2.97">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/img/icon-192.png">
 <link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png">
@@ -751,6 +751,9 @@
   var CART_KEY = 'zeva_app_cart_v1';
   var FORM_KEY = 'zeva_app_form_v1';
   var MENU_KEY = 'zeva_app_menu_v1';
+  // The website menu carries a ₹10 increase that applies to the website only;
+  // the app keeps its own menu prices, so take that increase back out on parse.
+  var WEBSITE_ONLY_PRICE_INCREASE = 10;
 
   var menu = [];
   var activeCat = 'All';
@@ -818,13 +821,13 @@
             var label = (b && b.textContent.trim()) || sp.textContent.replace(/[\u20b90-9,]/g, '').trim();
             var m = sp.textContent.replace(label, '').match(/[0-9,]+/);
             var price = m ? parseInt(m[0].replace(/,/g, ''), 10) : NaN;
-            if (label && !isNaN(price)) item.variants.push({ label: label, price: price });
+            if (label && !isNaN(price)) item.variants.push({ label: label, price: price - WEBSITE_ONLY_PRICE_INCREASE });
           });
           if (!item.variants.length) return;
         } else {
           var prEl = li.querySelector('.pr');
           var digits = prEl ? prEl.textContent.replace(/[^0-9]/g, '') : '';
-          if (digits) item.price = parseInt(digits, 10);
+          if (digits) item.price = parseInt(digits, 10) - WEBSITE_ONLY_PRICE_INCREASE;
           else item.seasonal = true;
         }
         cat.items.push(item);

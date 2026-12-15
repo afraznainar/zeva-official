@@ -183,6 +183,10 @@ is still being verified; 400/403/422/429 are printed with what they mean.
 
 `deploy/dist/app.html` is the installable ordering app at `/app`; it reads the
 menu straight out of `menu.html` at runtime, so a menu edit needs no app change.
+On 15 Dec 2026 the owner raised every website menu price by ₹10 and asked for
+that increase on the website only; `app.html` subtracts it in `parseMenu` so the
+app keeps its own prices. If the website menu is changed again, check whether
+that subtraction still applies.
 Its You tab opens with the tilting foil profile card (photo, name, saved
 address, Zeva mark) driven by pointer CSS variables in `tiltAll()`, which also
 drives the achievement cards.
