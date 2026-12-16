@@ -180,13 +180,34 @@
   .hero .mini-facts { display: flex; gap: 22px; margin-top: 30px; flex-wrap: wrap; font-size: 14px; opacity: .85; }
   .hero .mini-facts b { color: var(--gold-bright); }
 
-  .collage { position: relative; height: clamp(340px, 44vw, 480px); }
-  .collage figure { position: absolute; width: 62%; border-radius: 18px; overflow: hidden; border: 5px solid var(--cream); box-shadow: 0 26px 60px rgba(0, 0, 0, .4); animation: float 6.5s ease-in-out infinite; background: var(--maroon-deep); }
-  .collage figure img { aspect-ratio: 4/5; object-fit: cover; width: 100%; }
-  .collage .f1 { top: 2%; left: 0; transform: rotate(-6deg); z-index: 3; }
-  .collage .f2 { top: 16%; right: 0; transform: rotate(5deg); animation-delay: 1.6s; z-index: 2; width: 56%; }
-  .collage .f3 { bottom: 0; left: 22%; transform: rotate(-2deg); animation-delay: 3.2s; z-index: 1; width: 54%; }
-  @keyframes float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -16px; } }
+  /* ---------- hero showcase: dish card carousel ---------- */
+  .showcase { position: relative; height: clamp(390px, 46vw, 500px); }
+  .showcase .floating { position: absolute; inset: 0; z-index: 1; }
+  .showcase .floating-image { position: absolute; top: 0; right: 2%; width: 76%; height: 62%; border-radius: 20px; overflow: hidden; border: 5px solid var(--cream); box-shadow: 0 26px 60px rgba(0, 0, 0, .45); background: #0c0505 center / cover no-repeat; opacity: 0; transform: translate(400px, 120px); transition: transform .7s cubic-bezier(.2, .9, .25, 1.35), opacity .55s var(--ease); will-change: transform, opacity; }
+  .showcase .floating-image.active { opacity: 1; transform: none; }
+  .showcase .card-scene { position: absolute; left: 0; bottom: 0; width: 68%; height: 56%; min-height: 250px; z-index: 2; perspective: 1100px; }
+  .showcase .card-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .8s cubic-bezier(.2, .9, .25, 1.25); }
+  .showcase .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: var(--cream); color: var(--ink); border-radius: 20px; padding: 18px 20px 16px; box-shadow: 0 24px 55px rgba(0, 0, 0, .42); display: flex; flex-direction: column; overflow: hidden; }
+  .showcase .face-back { transform: rotateY(180deg); }
+  .showcase .sc-kicker { font-size: 10.5px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--maroon); }
+  .showcase .face .sc-title { font-family: var(--display); font-weight: 900; font-size: 21px; line-height: 1.12; color: var(--maroon-dark); margin-top: 5px; }
+  .showcase .face .sc-note { font-size: 13px; line-height: 1.4; color: #5d4738; margin-top: 4px; }
+  .showcase .sc-meta { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 11.5px; font-weight: 700; color: #6b5440; }
+  .showcase .sc-meta .sc-from::before { content: "\25CF  "; color: var(--gold); }
+  .showcase .sc-meta .sc-delivered::before { content: "\25D4  "; color: var(--gold); }
+  .showcase .sc-buy { margin-top: auto; padding-top: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .showcase .face .sc-price { font-family: var(--display); font-weight: 900; font-size: 25px; color: var(--maroon); line-height: 1; }
+  .showcase .sc-act { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+  .showcase .sc-add { background: var(--gold); color: var(--maroon-dark); border: 0; border-radius: 999px; padding: 9px 15px; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; transition: background .2s, transform .2s; }
+  .showcase .sc-add:hover { background: var(--gold-bright); transform: translateY(-1px); }
+  .showcase .sc-add.added { background: var(--maroon); color: var(--cream); }
+  .showcase .sc-more { font-size: 13px; font-weight: 800; color: var(--maroon); text-decoration: none; border-bottom: 1px solid rgba(129, 61, 32, .35); }
+  .showcase .sc-cart-link { font-size: 12.5px; font-weight: 800; color: var(--maroon); white-space: nowrap; }
+  .showcase .sc-nav { position: absolute; right: 0; bottom: 0; z-index: 3; display: flex; gap: 8px; }
+  .showcase .sc-nav button { width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(240, 226, 205, .35); background: rgba(12, 5, 5, .55); color: var(--cream); font-size: 22px; line-height: 1; cursor: pointer; display: grid; place-items: center; padding: 0 0 3px; transition: background .2s, border-color .2s; }
+  .showcase .sc-nav button:hover { background: var(--gold); color: var(--maroon-dark); border-color: var(--gold); }
+  .showcase .badge { top: -8px; right: -8px; bottom: auto; width: 92px; height: 92px; font-size: 11px; }
+  .showcase .badge b { font-size: 20px; }
   .badge { position: absolute; bottom: -18px; right: -6px; z-index: 5; width: 118px; height: 118px; border-radius: 50%; background: var(--gold); color: var(--maroon-dark); display: grid; place-items: center; text-align: center; font-weight: 800; font-size: 13px; line-height: 1.2; box-shadow: 0 14px 34px rgba(0, 0, 0, .35); animation: spin 18s linear infinite; }
   .badge b { font-size: 26px; display: block; font-family: var(--display); font-weight: 900; }
   @keyframes spin { to { rotate: 360deg; } }
@@ -313,7 +334,9 @@
   /* ---------- responsive ---------- */
   @media (max-width: 980px) {
     .hero-grid, .story-grid { grid-template-columns: 1fr; }
-    .collage { height: clamp(300px, 70vw, 420px); max-width: 520px; margin: 20px auto 0; }
+    .showcase { height: clamp(370px, 88vw, 470px); max-width: 500px; margin: 20px auto 0; }
+    .showcase .card-scene { width: 78%; }
+    .showcase .floating-image { width: 70%; height: 56%; }
     .cards, .quotes, .visit-grid { grid-template-columns: repeat(2, 1fr); }
     .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 30px; }
     .foot-grid { grid-template-columns: 1fr 1fr; }
@@ -914,11 +937,31 @@
         <span><b>12 PM–11 PM</b> daily</span>
       </div>
     </div>
-    <div class="collage" aria-hidden="false">
-      <figure class="f1"><img src="assets/img/insta-1.jpg" alt="Mutton mandi on a brass tray at Zeva Mandi &amp; Grills, Bolar Mangaluru" width="512" height="640" fetchpriority="high"></figure>
-      <figure class="f2"><img src="assets/img/insta-8.jpg" alt="Mandi and grills at Zeva Mandi &amp; Grills, Mangaluru" width="512" height="640" loading="lazy"></figure>
-      <figure class="f3"><img src="assets/img/insta-9.jpg" alt="Dishes from Zeva Mandi &amp; Grills, Bolar Mangaluru" width="512" height="640" loading="lazy"></figure>
+    <div class="showcase" id="showcase" aria-label="Featured dishes">
+      <div class="floating" id="floating" aria-hidden="true"></div>
+      <div class="card-scene">
+        <div class="card-inner" id="card-inner">
+          <div class="face face-front">
+            <span class="sc-kicker">Zeva favourite</span>
+            <h3 class="sc-title"></h3>
+            <p class="sc-note"></p>
+            <div class="sc-meta"><span class="sc-from"></span><span class="sc-delivered"></span></div>
+            <div class="sc-buy"><span class="sc-price"></span><span class="sc-act"></span></div>
+          </div>
+          <div class="face face-back" aria-hidden="true">
+            <span class="sc-kicker">Zeva favourite</span>
+            <h3 class="sc-title"></h3>
+            <p class="sc-note"></p>
+            <div class="sc-meta"><span class="sc-from"></span><span class="sc-delivered"></span></div>
+            <div class="sc-buy"><span class="sc-price"></span><span class="sc-act"></span></div>
+          </div>
+        </div>
+      </div>
       <div class="badge" aria-hidden="true"><span><b>4.7★</b>134 Google<br>reviews</span></div>
+      <div class="sc-nav">
+        <button id="btn-prv" type="button" aria-label="Previous dish">‹</button>
+        <button id="btn-next" type="button" aria-label="Next dish">›</button>
+      </div>
     </div>
   </div>
 </section>
@@ -1546,5 +1589,101 @@
 </script>
 <script src="assistant.js" defer></script>
 <script src="assets/signup-popup.js" defer></script>
+<script>
+/* Hero showcase: the dish photo flies in behind a card that flips to each dish.
+   The ₹150 dessert card adds its line to the same localStorage cart /menu reads. */
+(function () {
+  var showcase = document.getElementById('showcase');
+  if (!showcase) return;
+  var floating = document.getElementById('floating');
+  var inner = document.getElementById('card-inner');
+  var faces = showcase.querySelectorAll('.face');
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var CART_KEY = 'zeva_cart_v1';
+
+  var data = [
+    { title: 'Classic Chicken Mandi', note: 'Slow-cooked chicken over smoked basmati rice.', price: 260, portion: 'QTR · feeds 1', ready: 'Ready in 20 min', image: 'assets/img/insta-1.jpg', add: false },
+    { title: 'Alfaham Mandi', note: 'Charcoal-grilled chicken with fragrant mandi rice.', price: 260, portion: 'QTR · feeds 1', ready: 'Ready in 20 min', image: 'assets/img/insta-8.jpg', add: false },
+    { title: 'Grill Mutton Mandi', note: 'Slow-cooked mutton, Arabian spices, basmati rice.', price: 430, portion: 'QTR · feeds 1', ready: 'Ready in 20 min', image: 'assets/img/insta-9.jpg', add: false },
+    { title: 'Fried Ice Cream', note: 'Crisp golden coating, vanilla ice cream, chocolate sauce.', price: 150, portion: 'Dessert', ready: 'Ready in 10 min', image: 'assets/img/fried-ice-cream.jpg', add: true, cartName: 'Fried Ice Cream', cartVariant: '' }
+  ];
+
+  data.forEach(function (d, i) {
+    var el = document.createElement('div');
+    el.className = 'floating-image';
+    el.id = 'floating-image-' + i;
+    el.style.backgroundImage = "url('" + d.image + "')";
+    floating.appendChild(el);
+  });
+  var images = floating.querySelectorAll('.floating-image');
+
+  var index = 0;
+
+  function actionHtml(d) {
+    if (d.add) return '<button type="button" class="sc-add">Add to Cart</button>';
+    return '<a class="sc-more" href="menu.html">See menu \u2192</a>';
+  }
+
+  function renderFace(face, d) {
+    face.querySelector('.sc-title').textContent = d.title;
+    face.querySelector('.sc-note').textContent = d.note;
+    face.querySelector('.sc-price').textContent = '\u20b9' + d.price;
+    face.querySelector('.sc-from').textContent = d.portion;
+    face.querySelector('.sc-delivered').textContent = d.ready;
+    face.querySelector('.sc-act').innerHTML = actionHtml(d);
+  }
+
+  function updateDetails() {
+    faces.forEach(function (face) { renderFace(face, data[index]); });
+    images.forEach(function (im, i) { im.classList.toggle('active', i === index); });
+  }
+
+  function rotateCard() {
+    inner.style.transform = 'rotateY(' + (-180 * index) + 'deg)';
+  }
+
+  function handleChange(direction) {
+    var current = index;
+    var next = direction > 0 ? Math.min(current + 1, data.length - 1) : Math.max(current - 1, 0);
+    if (current === next) return;
+    index = next;
+    updateDetails();
+    rotateCard();
+  }
+
+  document.getElementById('btn-next').addEventListener('click', function () { handleChange(1); });
+  document.getElementById('btn-prv').addEventListener('click', function () { handleChange(-1); });
+
+  showcase.addEventListener('click', function (e) {
+    var btn = e.target.closest('.sc-add');
+    if (!btn) return;
+    var d = data[index];
+    if (!d || !d.add) return;
+    var cart = [];
+    try { cart = JSON.parse(localStorage.getItem(CART_KEY)) || []; } catch (err) { cart = []; }
+    if (!Array.isArray(cart)) cart = [];
+    var line = null;
+    for (var i = 0; i < cart.length; i++) { if (cart[i] && cart[i].id === d.cartName) { line = cart[i]; break; } }
+    if (line) line.qty += 1;
+    else cart.push({ id: d.cartName, name: d.cartName, variant: d.cartVariant || '', price: d.price, qty: 1 });
+    try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (err) {}
+    faces.forEach(function (face) {
+      var b = face.querySelector('.sc-add');
+      if (b) { b.textContent = 'Added \u2713'; b.classList.add('added'); }
+      var act = face.querySelector('.sc-act');
+      if (act && !act.querySelector('.sc-cart-link')) {
+        var a = document.createElement('a');
+        a.className = 'sc-cart-link';
+        a.href = 'menu.html';
+        a.textContent = 'View cart \u2192';
+        act.appendChild(a);
+      }
+    });
+  });
+
+  updateDetails();
+  if (!reduce) setTimeout(function () { handleChange(1); }, 500);
+})();
+</script>
 </body>
 </html>

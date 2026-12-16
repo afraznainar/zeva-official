@@ -2,7 +2,7 @@
    Keeps the app shell and the menu readable on a weak connection:
    pages are network-first (fresh prices), images and icons cache-first. */
 
-var VERSION = 'zeva-app-v10297';
+var VERSION = 'zeva-app-v10298';
 var SHELL = [
   '/app.html',
   '/menu.html',
