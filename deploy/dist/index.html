@@ -1602,10 +1602,10 @@
   var CART_KEY = 'zeva_cart_v1';
 
   var data = [
+    { title: 'Gulab Jamun Cake With Ice Cream', note: 'Warm gulab jamun cake, vanilla ice cream, chocolate sauce.', price: 150, portion: 'Dessert', ready: 'Ready in 10 min', image: 'assets/img/gulab-jamun-cake.jpg', add: true, cartName: 'Gulab Jamun Cake With Ice Cream', cartVariant: '' },
     { title: 'Classic Chicken Mandi', note: 'Slow-cooked chicken over smoked basmati rice.', price: 260, portion: 'QTR · feeds 1', ready: 'Ready in 20 min', image: 'assets/img/insta-1.jpg', add: false },
     { title: 'Alfaham Mandi', note: 'Charcoal-grilled chicken with fragrant mandi rice.', price: 260, portion: 'QTR · feeds 1', ready: 'Ready in 20 min', image: 'assets/img/insta-8.jpg', add: false },
-    { title: 'Grill Mutton Mandi', note: 'Slow-cooked mutton, Arabian spices, basmati rice.', price: 430, portion: 'QTR · feeds 1', ready: 'Ready in 20 min', image: 'assets/img/insta-9.jpg', add: false },
-    { title: 'Gulab Jamun Cake With Ice Cream', note: 'Warm gulab jamun cake, vanilla ice cream, chocolate sauce.', price: 150, portion: 'Dessert', ready: 'Ready in 10 min', image: 'assets/img/gulab-jamun-cake.jpg', add: true, cartName: 'Gulab Jamun Cake With Ice Cream', cartVariant: '' }
+    { title: 'Grill Mutton Mandi', note: 'Slow-cooked mutton, Arabian spices, basmati rice.', price: 430, portion: 'QTR · feeds 1', ready: 'Ready in 20 min', image: 'assets/img/insta-9.jpg', add: false }
   ];
 
   data.forEach(function (d, i) {
@@ -1682,7 +1682,6 @@
   });
 
   updateDetails();
-  if (!reduce) setTimeout(function () { handleChange(1); }, 500);
 })();
 </script>
 </body>
